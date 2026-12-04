@@ -1094,7 +1094,7 @@ function refreshRoomList() {
     try {
       directoryPeer.listAllPeers(peerIds=>{
         if(run!==roomDiscoveryRun) return;
-        const codes=[...new Set((peerIds||[]).filter(id=>/^\\d{6}$/.test(String(id))))];
+        const codes=[...new Set((peerIds||[]).filter(id=>/^\d{6}$/.test(String(id))))];
 
         if(!codes.length) {
           status.textContent="No public rooms are active right now.";
@@ -1294,7 +1294,7 @@ function hostGame() {
 
 function joinGame(codeOverride) {
   const code=(codeOverride||document.getElementById("roomInput").value).trim();
-  if(!/^\\d{6}$/.test(code)) {
+  if(!/^\d{6}$/.test(code)) {
     setStatus("Enter a valid six-digit room code.");
     return;
   }
