@@ -789,14 +789,23 @@ function generateTrack(def,index) {
     tx/=length; ty/=length;
     const nx=-ty, ny=tx;
     const side=i%2===0?1:-1;
+    const offset=def.roadWidth/2+28+(i%2)*7;
+    const obstacleX=p.x+nx*side*offset;
+    const obstacleY=p.y+ny*side*offset;
+
+    // Skip objects that would sit outside the visible canvas.
+    if(obstacleX<18||obstacleX>WIDTH-18||obstacleY<18||obstacleY>HEIGHT-18) {
+      return null;
+    }
+
     return {
-      x:p.x+nx*side*(def.roadWidth/2+28+(i%2)*7),
-      y:p.y+ny*side*(def.roadWidth/2+28+(i%2)*7),
+      x:obstacleX,
+      y:obstacleY,
       angle:Math.atan2(tx,-ty),
       type:["cone","barrier","crate"][i%3],
       radius:i%3===1?15:12
     };
-  });
+  }).filter(Boolean);
 
   const track={
     ...def,
@@ -1029,10 +1038,6 @@ function setStatus(text) {
 
 async function stopRoomDiscovery() {
   roomDiscoveryRun++;
-  if(roomRefreshTimer) {
-    clearInterval(roomRefreshTimer);
-    roomRefreshTimer=null;
-  }
   if(directoryPeer) {
     try { directoryPeer.destroy(); } catch(error) {}
     directoryPeer=null;
@@ -1050,6 +1055,10 @@ function openMultiplayerLobby() {
 
 function closeMultiplayerLobby() {
   document.getElementById("multiplayerLobby").style.display="none";
+  if(roomRefreshTimer) {
+    clearInterval(roomRefreshTimer);
+    roomRefreshTimer=null;
+  }
   stopRoomDiscovery();
 }
 
