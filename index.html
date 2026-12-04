@@ -253,8 +253,6 @@ canvas {
   <button onclick="joinGame()">Join Room</button>
 
   <p id="status">Ready to race!</p>
-  <div id="roomCode"></div>
-
   <p class="small">
     Solo mode includes computer-controlled opponents.
   </p>
@@ -272,6 +270,8 @@ canvas {
     <span class="hudItem" id="position">Position: 1</span>
     <span class="hudItem" id="timer">Time: 0:00.00</span>
   </div>
+
+  <div id="roomCode" aria-live="polite"></div>
 
   <div id="canvasWrap">
     <canvas id="game" width="1000" height="650"></canvas>
