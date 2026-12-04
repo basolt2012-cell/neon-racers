@@ -6,9 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Neon Racers</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
 <style>
 * { box-sizing:border-box; }
@@ -437,29 +434,9 @@ let lastBroadcast=0;
 
 let currentRoomCode="";
 let currentRoomVisibility="private";
-let roomDb=null;
-let roomDirectoryReady=null;
-let roomDirectoryRef=null;
-let roomListRef=null;
-let roomHeartbeat=null;
-let roomListAttached=false;
-
-const FIREBASE_CONFIG={
-  apiKey:"PASTE_FIREBASE_API_KEY_HERE",
-  authDomain:"PASTE_YOUR_PROJECT.firebaseapp.com",
-  databaseURL:"https://PASTE_YOUR_DATABASE_URL",
-  projectId:"PASTE_YOUR_PROJECT_ID",
-  appId:"PASTE_FIREBASE_APP_ID_HERE"
-};
-
-function firebaseIsConfigured() {
-  return !!FIREBASE_CONFIG.apiKey &&
-    !FIREBASE_CONFIG.apiKey.includes("PASTE_") &&
-    !!FIREBASE_CONFIG.databaseURL &&
-    !FIREBASE_CONFIG.databaseURL.includes("PASTE_") &&
-    !!FIREBASE_CONFIG.projectId &&
-    !FIREBASE_CONFIG.projectId.includes("PASTE_");
-}
+let directoryPeer=null;
+let roomRefreshTimer=null;
+let roomDiscoveryRun=0;
 
 /* ======================================================
    2. TRACK DEFINITIONS
@@ -813,8 +790,8 @@ function generateTrack(def,index) {
     const nx=-ty, ny=tx;
     const side=i%2===0?1:-1;
     return {
-      x:p.x+nx*side*(def.roadWidth*0.23),
-      y:p.y+ny*side*(def.roadWidth*0.23),
+      x:p.x+nx*side*(def.roadWidth/2+28+(i%2)*7),
+      y:p.y+ny*side*(def.roadWidth/2+28+(i%2)*7),
       angle:Math.atan2(tx,-ty),
       type:["cone","barrier","crate"][i%3],
       radius:i%3===1?15:12
@@ -1050,67 +1027,149 @@ function setStatus(text) {
   document.getElementById("status").textContent=text;
 }
 
-async function ensureRoomDirectory() {
-  if(!firebaseIsConfigured()) return false;
-  if(roomDirectoryReady) return roomDirectoryReady;
-  roomDirectoryReady=(async()=>{
-    if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
-    await firebase.auth().signInAnonymously();
-    roomDb=firebase.database();
-    return true;
-  })().catch(error=>{
-    console.warn("Room directory unavailable:",error);
-    roomDirectoryReady=null;
-    return false;
-  });
-  return roomDirectoryReady;
+async function stopRoomDiscovery() {
+  roomDiscoveryRun++;
+  if(roomRefreshTimer) {
+    clearInterval(roomRefreshTimer);
+    roomRefreshTimer=null;
+  }
+  if(directoryPeer) {
+    try { directoryPeer.destroy(); } catch(error) {}
+    directoryPeer=null;
+  }
 }
 
 function openMultiplayerLobby() {
   document.getElementById("multiplayerLobby").style.display="block";
   refreshRoomList();
+  if(roomRefreshTimer) clearInterval(roomRefreshTimer);
+  roomRefreshTimer=setInterval(()=>{
+    if(document.getElementById("multiplayerLobby").style.display!=="none") refreshRoomList();
+  },15000);
 }
 
 function closeMultiplayerLobby() {
   document.getElementById("multiplayerLobby").style.display="none";
-  if(roomListRef&&roomListAttached) {
-    roomListRef.off("value");
-    roomListAttached=false;
-  }
+  stopRoomDiscovery();
 }
 
-async function refreshRoomList() {
+function showRoomDiscoveryUnavailable(error) {
   const status=document.getElementById("roomBrowserStatus");
   const list=document.getElementById("publicRoomList");
-  status.textContent="Connecting to the room directory...";
-  const ready=await ensureRoomDirectory();
-  if(!ready) {
-    status.textContent="Public room browser needs the Firebase setup in ROOMS_SETUP.md. You can still join with a code and create private rooms.";
-    list.innerHTML='<p class="small">Room discovery is not configured yet.</p>';
-    return;
-  }
-  if(!roomListRef) roomListRef=roomDb.ref("rooms");
-  if(!roomListAttached) {
-    roomListRef.on("value",snapshot=>{
-      const now=Date.now(), rooms=[];
-      snapshot.forEach(child=>{
-        const room=child.val()||{}, code=child.key;
-        if(room.visibility==="public" && Number(room.players)>0 &&
-           Number(room.players)<6 && now-Number(room.updatedAt||0)<45000) {
-          rooms.push({code,...room});
+  status.textContent="The PeerJS room-list feature is not enabled for this Cloud server yet. You can still create rooms and join using a six-digit code.";
+  list.textContent="";
+  const note=document.createElement("p");
+  note.className="small";
+  note.textContent="No Firebase account is needed. PeerJS must enable peer listing for the Cloud key before public rooms can be discovered.";
+  list.appendChild(note);
+  if(error) console.warn("PeerJS public room discovery:",error);
+}
+
+function refreshRoomList() {
+  const status=document.getElementById("roomBrowserStatus");
+  const list=document.getElementById("publicRoomList");
+  status.textContent="Searching for active public rooms...";
+  list.innerHTML='<p class="small">Checking the PeerJS room directory...</p>';
+
+  stopRoomDiscovery();
+  const run=roomDiscoveryRun;
+  directoryPeer=new Peer();
+
+  directoryPeer.on("open",()=>{
+    if(run!==roomDiscoveryRun) return;
+    if(typeof directoryPeer.listAllPeers!=="function") {
+      showRoomDiscoveryUnavailable("listAllPeers is not available in this PeerJS version.");
+      return;
+    }
+
+    try {
+      directoryPeer.listAllPeers(peerIds=>{
+        if(run!==roomDiscoveryRun) return;
+        const codes=[...new Set((peerIds||[]).filter(id=>/^\\d{6}$/.test(String(id))))];
+
+        if(!codes.length) {
+          status.textContent="No public rooms are active right now.";
+          list.innerHTML='<p class="small">Create a public room, or join a room with its six-digit code.</p>';
+          return;
         }
+
+        const found=new Map();
+        let pending=codes.length;
+        let finished=false;
+
+        const renderResults=()=>{
+          if(finished) return;
+          finished=true;
+          const rooms=[...found.values()]
+            .filter(room=>room.visibility==="public"&&Number(room.players)>0&&Number(room.players)<6)
+            .sort((a,b)=>Number(b.players)-Number(a.players));
+          renderPublicRooms(rooms);
+          status.textContent=rooms.length
+            ?"Active public rooms · refreshes automatically"
+            :"No public rooms are active right now.";
+        };
+
+        const finishOne=()=>{
+          pending--;
+          if(pending<=0) renderResults();
+        };
+
+        const timeout=setTimeout(renderResults,6500);
+
+        codes.forEach(code=>{
+          let probe;
+          try {
+            probe=directoryPeer.connect(code,{reliable:true});
+          } catch(error) {
+            finishOne();
+            return;
+          }
+
+          let answered=false;
+          const done=()=>{
+            if(answered) return;
+            answered=true;
+            finishOne();
+          };
+
+          probe.on("open",()=>{
+            probe.send({type:"roomInfoRequest"});
+          });
+
+          probe.on("data",data=>{
+            if(data&&data.type==="roomInfo"&&data.visibility==="public") {
+              found.set(code,{
+                code,
+                visibility:data.visibility,
+                players:Number(data.players)||1,
+                track:Number(data.track)||0
+              });
+            }
+            done();
+            try { probe.close(); } catch(error) {}
+          });
+
+          probe.on("error",done);
+          probe.on("close",done);
+        });
+
+        if(!codes.length) clearTimeout(timeout);
       });
-      rooms.sort((a,b)=>Number(b.updatedAt)-Number(a.updatedAt));
-      renderPublicRooms(rooms);
-      status.textContent=rooms.length?"Active public rooms":"No public rooms are active right now.";
-    },error=>{status.textContent="Could not load rooms: "+error.message;});
-    roomListAttached=true;
-  }
+    } catch(error) {
+      showRoomDiscoveryUnavailable(error);
+    }
+  });
+
+  directoryPeer.on("error",error=>{
+    if(run!==roomDiscoveryRun) return;
+    showRoomDiscoveryUnavailable(error);
+  });
 }
 
 function renderPublicRooms(rooms) {
   const list=document.getElementById("publicRoomList");
   list.textContent="";
+
   if(!rooms.length) {
     const empty=document.createElement("p");
     empty.className="small";
@@ -1118,61 +1177,34 @@ function renderPublicRooms(rooms) {
     list.appendChild(empty);
     return;
   }
+
   for(const room of rooms) {
-    const row=document.createElement("div"); row.className="roomRow";
+    const row=document.createElement("div");
+    row.className="roomRow";
+
     const label=document.createElement("span");
-    const mapName=trackDefinitions[Number(room.track)]?.name||"Unknown map";
+    const mapName=trackDefinitions[room.track]?.name||"Unknown map";
     label.textContent=room.code+" · "+room.players+"/6 players · "+mapName;
+
     const join=document.createElement("button");
     join.textContent="Join";
-    join.onclick=()=>{document.getElementById("roomInput").value=room.code;joinGame(room.code);};
-    row.appendChild(label); row.appendChild(join); list.appendChild(row);
+    join.onclick=()=>{
+      document.getElementById("roomInput").value=room.code;
+      joinGame(room.code);
+    };
+
+    row.appendChild(label);
+    row.appendChild(join);
+    list.appendChild(row);
   }
 }
 
-async function publishRoomListing() {
-  if(currentRoomVisibility!=="public"||!currentRoomCode) return;
-  const ready=await ensureRoomDirectory();
-  if(!ready) {
-    setStatus("Room created. Public listing needs Firebase setup; share the six-digit code for now.");
-    return;
-  }
-  const user=firebase.auth().currentUser;
-  if(!user) return;
-  roomDirectoryRef=roomDb.ref("rooms/"+currentRoomCode);
-  const entry={owner:user.uid,visibility:"public",players:1,track:selectedTrack,updatedAt:Date.now()};
-  try {
-    await roomDirectoryRef.onDisconnect().remove();
-    await roomDirectoryRef.set(entry);
-    if(roomHeartbeat) clearInterval(roomHeartbeat);
-    roomHeartbeat=setInterval(updateRoomListing,12000);
-  } catch(error) {
-    console.warn("Could not publish room:",error);
-    setStatus("Room works by code, but it could not be listed publicly.");
-  }
-}
-
-function updateRoomListing() {
-  if(!roomDirectoryRef||currentRoomVisibility!=="public") return;
-  roomDirectoryRef.update({
-    players:Math.min(6,Object.keys(connections).length+1),
-    track:selectedTrack,
-    updatedAt:Date.now()
-  }).catch(error=>console.warn("Room listing update failed:",error));
-}
-
-function removeRoomListing() {
-  if(roomHeartbeat) {clearInterval(roomHeartbeat);roomHeartbeat=null;}
-  if(roomDirectoryRef) {roomDirectoryRef.remove().catch(()=>{});roomDirectoryRef=null;}
-}
-
-async function hostGame() {
+function hostGame() {
   setTrack(Number(document.getElementById("trackSelect").value));
   hostMode=true;
   soloMode=false;
   currentRoomVisibility=document.getElementById("roomVisibility").value;
   setStatus("Creating room...");
-  if(currentRoomVisibility==="public") await ensureRoomDirectory();
 
   const roomCode=String(Math.floor(100000+Math.random()*900000));
   currentRoomCode=roomCode;
@@ -1184,52 +1216,94 @@ async function hostGame() {
     document.getElementById("roomCode").textContent="ROOM CODE: "+id;
     closeMultiplayerLobby();
     startGame();
-    if(currentRoomVisibility==="public") {
-      publishRoomListing();
-      if(firebaseIsConfigured()) setStatus("Public room created! Share the six-digit code.");
-      else setStatus("Room created! Share the code; add Firebase setup to enable public listing.");
-    } else {
-      setStatus("Private room created! Share the six-digit code.");
-    }
+    setStatus(currentRoomVisibility==="public"
+      ?"Public room created! Share the six-digit code."
+      :"Private room created! Share the six-digit code.");
   });
 
   peer.on("connection",conn=>{
-    if(Object.keys(connections).length>=5) {conn.on("open",()=>conn.close());return;}
-    connections[conn.peer]=conn;
+    let joined=false;
+
     conn.on("data",data=>{
-      if(data.type==="input"&&cars[data.id]) cars[data.id].input=data.input;
-    });
-    conn.on("open",()=>{
-      const id=conn.peer;
-      if(!cars[id]) {
-        const slot=Object.keys(cars).length;
-        cars[id]=makeCar(id,slot,COLORS[slot%COLORS.length]);
+      if(data.type==="roomInfoRequest") {
+        conn.send({
+          type:"roomInfo",
+          visibility:currentRoomVisibility,
+          players:Object.keys(connections).length+1,
+          track:selectedTrack
+        });
+        return;
       }
-      conn.send({type:"welcome",id,track:selectedTrack,roomCode:currentRoomCode});
-      updateRoomListing();
+
+      if(data.type==="joinRequest") {
+        if(joined) return;
+        if(Object.keys(connections).length>=5) {
+          conn.send({type:"roomFull"});
+          conn.close();
+          return;
+        }
+
+        joined=true;
+        connections[conn.peer]=conn;
+        const id=conn.peer;
+
+        if(!cars[id]) {
+          const slot=Object.keys(cars).length;
+          cars[id]=makeCar(id,slot,COLORS[slot%COLORS.length]);
+        }
+
+        conn.send({
+          type:"welcome",
+          id,
+          track:selectedTrack,
+          roomCode:currentRoomCode
+        });
+        return;
+      }
+
+      if(data.type==="input"&&cars[data.id]) {
+        cars[data.id].input=data.input;
+      }
     });
+
     conn.on("close",()=>{
-      delete cars[conn.peer];
-      delete connections[conn.peer];
-      updateRoomListing();
+      if(joined) {
+        delete cars[conn.peer];
+        delete connections[conn.peer];
+      }
     });
   });
 
   peer.on("error",err=>{
-    if(err.type==="unavailable-id") setStatus("That six-digit code is already in use. Try creating the room again.");
-    else setStatus("Connection error: "+err.type);
+    if(err.type==="unavailable-id") {
+      setStatus("That six-digit code is already in use. Try creating the room again.");
+    } else {
+      setStatus("Connection error: "+err.type);
+    }
   });
 }
 
 function joinGame(codeOverride) {
   const code=(codeOverride||document.getElementById("roomInput").value).trim();
-  if(!/^\d{6}$/.test(code)) {setStatus("Enter a valid six-digit room code.");return;}
-  hostMode=false; soloMode=false; currentRoomCode=code;
+  if(!/^\\d{6}$/.test(code)) {
+    setStatus("Enter a valid six-digit room code.");
+    return;
+  }
+
+  hostMode=false;
+  soloMode=false;
+  currentRoomCode=code;
   setStatus("Connecting...");
   peer=new Peer();
 
   peer.on("open",()=>{
     myConnection=peer.connect(code,{reliable:true});
+
+    myConnection.on("open",()=>{
+      myConnection.send({type:"joinRequest"});
+      setStatus("Connected to room. Joining race...");
+    });
+
     myConnection.on("data",data=>{
       if(data.type==="welcome") {
         myId=data.id;
@@ -1239,10 +1313,17 @@ function joinGame(codeOverride) {
         startGame();
         setStatus("Connected!");
       }
+
+      if(data.type==="roomFull") {
+        setStatus("That room is full (maximum 6 players).");
+        myConnection.close();
+      }
+
       if(data.type==="trackChange") {
         setTrack(data.track);
         document.getElementById("finishPanel").style.display="none";
       }
+
       if(data.type==="state") {
         if(typeof data.track==="number"&&data.track!==selectedTrack) {
           setTrack(data.track);
@@ -1252,11 +1333,19 @@ function joinGame(codeOverride) {
         if(data.coins&&activeTrack) activeTrack.coins=data.coins;
       }
     });
-    myConnection.on("open",()=>setStatus("Connected to room. Waiting for the host..."));
-    myConnection.on("error",()=>setStatus("Connection failed. Check the code and try again."));
-    myConnection.on("close",()=>setStatus("Disconnected from the room."));
+
+    myConnection.on("error",()=>{
+      setStatus("Connection failed. Check the code and try again.");
+    });
+
+    myConnection.on("close",()=>{
+      setStatus("Disconnected from the room.");
+    });
   });
-  peer.on("error",err=>setStatus("Connection error: "+err.type));
+
+  peer.on("error",err=>{
+    setStatus("Connection error: "+err.type);
+  });
 }
 
 function soloGame() {
@@ -1320,8 +1409,7 @@ document.addEventListener("fullscreenchange",()=>{
 
 function backToMenu() {
   gameRunning=false;
-  if(hostMode) removeRoomListing();
-  if(roomListRef&&roomListAttached) {roomListRef.off("value");roomListAttached=false;}
+  stopRoomDiscovery();
 
   if(document.fullscreenElement) {
     document.exitFullscreen().catch(()=>{});
@@ -1335,7 +1423,6 @@ function backToMenu() {
   cars={};
   currentRoomCode="";
   currentRoomVisibility="private";
-  roomDirectoryRef=null;
 
   smoke=[];
   skidMarks=[];
@@ -2357,6 +2444,8 @@ function drawObstacles() {
 
 function hitObstacle(car) {
   if(car.obstacleCooldown>0) return false;
+  // These objects are hazards on the grass, not on the racing surface.
+  if(isOnRoad(car.x,car.y)) return false;
   for(const obstacle of activeTrack.obstacles) {
     if(Math.hypot(car.x-obstacle.x,car.y-obstacle.y)<obstacle.radius+5) {
       car.obstacleCooldown=18;
