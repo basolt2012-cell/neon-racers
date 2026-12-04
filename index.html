@@ -1223,7 +1223,7 @@ async function hostGame() {
 
 function joinGame(codeOverride) {
   const code=(codeOverride||document.getElementById("roomInput").value).trim();
-  if(!/^\\d{6}$/.test(code)) {setStatus("Enter a valid six-digit room code.");return;}
+  if(!/^\d{6}$/.test(code)) {setStatus("Enter a valid six-digit room code.");return;}
   hostMode=false; soloMode=false; currentRoomCode=code;
   setStatus("Connecting...");
   peer=new Peer();
