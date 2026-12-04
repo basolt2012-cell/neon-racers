@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Neon Racers</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
 <style>
 * { box-sizing:border-box; }
@@ -28,6 +31,19 @@ h1 {
 h2 { color:#00eaff; }
 
 #menu { padding:14px; }
+.lobby { max-width:620px; margin:16px auto; padding:16px; text-align:left; background:#101b2c; border:1px solid #25465e; border-radius:12px; }
+.lobby h3 { color:#00eaff; text-align:center; margin-top:0; }
+.lobbySection { padding:10px 0; border-top:1px solid #25465e; }
+.lobbySection:first-of-type { border-top:0; }
+.lobbySection label { display:block; color:#aab8ca; font-size:13px; margin:4px 5px; }
+#publicRoomList { display:grid; gap:7px; margin-top:8px; }
+.roomRow { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px; border:1px solid #25465e; border-radius:8px; background:#0b1524; }
+.roomRow span { font-size:13px; text-align:left; }
+.roomRow button { flex:0 0 auto; margin:0; }
+#roomBrowserStatus { color:#aab8ca; font-size:12px; min-height:20px; }
+.finishPanel { max-width:760px; margin:12px auto; padding:14px; background:#101b2c; border:1px solid #ffe44d; border-radius:10px; }
+.finishPanel h2 { color:#ffe44d; margin:4px; }
+.finishPanel p { margin:8px; color:#d5e0ed; }
 
 button,input,select {
   padding:11px 15px;
@@ -240,17 +256,40 @@ canvas {
     <option value="2">Metro Circuit</option>
     <option value="3">Alpine Loop</option>
     <option value="4">Harbor Rush</option>
+    <option value="5">Solar Speedway</option>
+    <option value="6">Twilight Woods</option>
+    <option value="7">Volcano Run</option>
+    <option value="8">Skyport Express</option>
   </select>
 
   <p id="mapInfo">Select a map and start racing!</p>
 
   <button onclick="soloGame()">Solo Race</button>
-  <button onclick="hostGame()">Create Multiplayer Room</button>
+  <button onclick="openMultiplayerLobby()">Multiplayer</button>
 
-  <br>
-
-  <input id="roomInput" placeholder="Enter room code">
-  <button onclick="joinGame()">Join Room</button>
+  <div id="multiplayerLobby" class="lobby" style="display:none">
+    <h3>NEON RACERS MULTIPLAYER</h3>
+    <div class="lobbySection">
+      <strong>Public rooms</strong>
+      <button onclick="refreshRoomList()">Refresh</button>
+      <div id="roomBrowserStatus">Loading room browser...</div>
+      <div id="publicRoomList"><p class="small">Checking for active rooms...</p></div>
+    </div>
+    <div class="lobbySection">
+      <label for="roomInput">Join with a six-digit room code</label>
+      <input id="roomInput" inputmode="numeric" maxlength="6" placeholder="123456">
+      <button onclick="joinGame()">Join Room</button>
+    </div>
+    <div class="lobbySection">
+      <label for="roomVisibility">Room visibility</label>
+      <select id="roomVisibility">
+        <option value="public">Public - show in room list</option>
+        <option value="private" selected>Private - code only</option>
+      </select>
+      <button onclick="hostGame()">Create Room</button>
+    </div>
+    <div style="text-align:center"><button onclick="closeMultiplayerLobby()">Back</button></div>
+  </div>
 
   <p id="status">Ready to race!</p>
   <p class="small">
@@ -275,6 +314,16 @@ canvas {
 
   <div id="canvasWrap">
     <canvas id="game" width="1000" height="650"></canvas>
+  </div>
+
+  <div id="finishPanel" class="finishPanel" style="display:none">
+    <h2 id="finishTitle">RACE FINISHED!</h2>
+    <p id="finishMessage">Choose the next map.</p>
+    <div id="nextRaceControls">
+      <label for="nextTrackSelect">Next map</label>
+      <select id="nextTrackSelect"></select>
+      <button onclick="beginNextRace()">Start Next Race</button>
+    </div>
   </div>
 
   <div id="leaderboard">
@@ -386,6 +435,32 @@ let gameRunning=false;
 
 let lastBroadcast=0;
 
+let currentRoomCode="";
+let currentRoomVisibility="private";
+let roomDb=null;
+let roomDirectoryReady=null;
+let roomDirectoryRef=null;
+let roomListRef=null;
+let roomHeartbeat=null;
+let roomListAttached=false;
+
+const FIREBASE_CONFIG={
+  apiKey:"PASTE_FIREBASE_API_KEY_HERE",
+  authDomain:"PASTE_YOUR_PROJECT.firebaseapp.com",
+  databaseURL:"https://PASTE_YOUR_DATABASE_URL",
+  projectId:"PASTE_YOUR_PROJECT_ID",
+  appId:"PASTE_FIREBASE_APP_ID_HERE"
+};
+
+function firebaseIsConfigured() {
+  return !!FIREBASE_CONFIG.apiKey &&
+    !FIREBASE_CONFIG.apiKey.includes("PASTE_") &&
+    !!FIREBASE_CONFIG.databaseURL &&
+    !FIREBASE_CONFIG.databaseURL.includes("PASTE_") &&
+    !!FIREBASE_CONFIG.projectId &&
+    !FIREBASE_CONFIG.projectId.includes("PASTE_");
+}
+
 /* ======================================================
    2. TRACK DEFINITIONS
 ====================================================== */
@@ -475,6 +550,47 @@ const trackDefinitions=[
     [285,570],[170,520],[90,440],[120,345],
     [85,245],[175,165],[285,110],[380,75]
   ]
+}
+,
+{
+  name:"Solar Speedway",
+  kind:"desert",
+  roadWidth:112,
+  grass:"#7b563d",
+  road:"#443e43",
+  border:"#ffd27a",
+  accent:"#ff9a3d",
+  points:[[455,70],[580,82],[700,130],[820,205],[865,300],[805,385],[875,480],[785,555],[665,565],[565,515],[475,575],[365,535],[260,565],[155,505],[95,410],[120,315],[80,225],[170,145],[290,95],[390,75]]
+},
+{
+  name:"Twilight Woods",
+  kind:"jungle",
+  roadWidth:116,
+  grass:"#102f2d",
+  road:"#35454a",
+  border:"#a4d6a8",
+  accent:"#9cff83",
+  points:[[470,70],[600,95],[710,150],[790,245],[860,330],[805,420],[730,500],[625,555],[510,525],[425,575],[315,540],[205,570],[110,490],[95,385],[145,290],[105,200],[205,125],[315,80],[400,65],[455,70]]
+},
+{
+  name:"Volcano Run",
+  kind:"volcano",
+  roadWidth:112,
+  grass:"#39272b",
+  road:"#454047",
+  border:"#ff9b59",
+  accent:"#ff623d",
+  points:[[460,65],[565,90],[675,135],[785,205],[865,295],[825,385],[875,485],[770,560],[655,535],[555,580],[455,530],[355,575],[245,545],[145,500],[85,405],[130,315],[85,220],[175,145],[285,95],[380,70]]
+},
+{
+  name:"Skyport Express",
+  kind:"industrial",
+  roadWidth:116,
+  grass:"#343c50",
+  road:"#414956",
+  border:"#c4d2e8",
+  accent:"#bc8cff",
+  points:[[190,75],[350,75],[520,85],[700,110],[835,175],[875,275],[810,365],[875,455],[800,555],[660,570],[555,515],[465,575],[340,550],[205,570],[100,480],[90,370],[145,290],[85,200],[120,120],[190,75]]
 }
 
 ];
@@ -685,6 +801,26 @@ function generateTrack(def,index) {
     };
   });
 
+  const obstacleFractions=[0.075,0.205,0.355,0.495,0.645,0.785,0.915];
+  const obstacles=obstacleFractions.map((fraction,i)=>{
+    const sampleIndex=Math.floor(samples.length*fraction);
+    const p=samples[sampleIndex];
+    const before=samples[(sampleIndex-2+samples.length)%samples.length];
+    const after=samples[(sampleIndex+2)%samples.length];
+    let tx=after.x-before.x, ty=after.y-before.y;
+    const length=Math.hypot(tx,ty)||1;
+    tx/=length; ty/=length;
+    const nx=-ty, ny=tx;
+    const side=i%2===0?1:-1;
+    return {
+      x:p.x+nx*side*(def.roadWidth*0.23),
+      y:p.y+ny*side*(def.roadWidth*0.23),
+      angle:Math.atan2(tx,-ty),
+      type:["cone","barrier","crate"][i%3],
+      radius:i%3===1?15:12
+    };
+  });
+
   const track={
     ...def,
     index,
@@ -693,6 +829,7 @@ function generateTrack(def,index) {
     finishGate,
     boostPads,
     coins,
+    obstacles,
     decorations:[]
   };
 
@@ -703,10 +840,11 @@ function generateTrack(def,index) {
 
 function setTrack(index) {
   selectedTrack=index;
-  activeTrack=generateTrack(
-    trackDefinitions[index],
-    index
-  );
+  activeTrack=generateTrack(trackDefinitions[index],index);
+  const trackSelect=document.getElementById("trackSelect");
+  if(trackSelect) trackSelect.value=String(index);
+  const nextSelect=document.getElementById("nextTrackSelect");
+  if(nextSelect) nextSelect.value=String(index);
 }
 
 /* ======================================================
@@ -722,7 +860,27 @@ function drawDecorations() {
     ctx.translate(item.x,item.y);
     ctx.scale(item.size,item.size);
 
-    if(kind==="desert") {
+    if(kind==="volcano") {
+      ctx.fillStyle="#241c24";
+      ctx.beginPath();
+      ctx.moveTo(-17,10); ctx.lineTo(-8,-18); ctx.lineTo(1,-6);
+      ctx.lineTo(10,-22); ctx.lineTo(19,10); ctx.fill();
+      ctx.fillStyle="#ff623d"; ctx.fillRect(-3,-8,7,5);
+    }
+    else if(kind==="industrial") {
+      ctx.fillStyle="#222a3c"; ctx.fillRect(-17,-15,34,30);
+      ctx.fillStyle=activeTrack.accent;
+      ctx.fillRect(-12,-10,5,4); ctx.fillRect(2,-10,8,4);
+      ctx.fillRect(-12,3,23,3);
+    }
+    else if(kind==="jungle") {
+      ctx.fillStyle="#503d2c"; ctx.fillRect(-3,0,6,16);
+      ctx.fillStyle="#0d684d"; ctx.beginPath();
+      ctx.arc(0,-5,15,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle="#16865b"; ctx.beginPath();
+      ctx.arc(-7,-10,8,0,Math.PI*2); ctx.fill();
+    }
+    else if(kind==="desert") {
       ctx.fillStyle="#416b3b";
       ctx.fillRect(-5,-19,10,38);
       ctx.fillRect(-13,-7,9,6);
@@ -858,6 +1016,7 @@ function makeCar(id,slot,color,isBot=false) {
 
     boostPadCooldown:0,
     grassPenaltyTimer:0,
+    obstacleCooldown:0,
 
     onRoad:true,
     input:{},
@@ -891,130 +1050,213 @@ function setStatus(text) {
   document.getElementById("status").textContent=text;
 }
 
+async function ensureRoomDirectory() {
+  if(!firebaseIsConfigured()) return false;
+  if(roomDirectoryReady) return roomDirectoryReady;
+  roomDirectoryReady=(async()=>{
+    if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    await firebase.auth().signInAnonymously();
+    roomDb=firebase.database();
+    return true;
+  })().catch(error=>{
+    console.warn("Room directory unavailable:",error);
+    roomDirectoryReady=null;
+    return false;
+  });
+  return roomDirectoryReady;
+}
 
-function hostGame() {
-  setTrack(
-    Number(document.getElementById("trackSelect").value)
-  );
+function openMultiplayerLobby() {
+  document.getElementById("multiplayerLobby").style.display="block";
+  refreshRoomList();
+}
 
+function closeMultiplayerLobby() {
+  document.getElementById("multiplayerLobby").style.display="none";
+  if(roomListRef&&roomListAttached) {
+    roomListRef.off("value");
+    roomListAttached=false;
+  }
+}
+
+async function refreshRoomList() {
+  const status=document.getElementById("roomBrowserStatus");
+  const list=document.getElementById("publicRoomList");
+  status.textContent="Connecting to the room directory...";
+  const ready=await ensureRoomDirectory();
+  if(!ready) {
+    status.textContent="Public room browser needs the Firebase setup in ROOMS_SETUP.md. You can still join with a code and create private rooms.";
+    list.innerHTML='<p class="small">Room discovery is not configured yet.</p>';
+    return;
+  }
+  if(!roomListRef) roomListRef=roomDb.ref("rooms");
+  if(!roomListAttached) {
+    roomListRef.on("value",snapshot=>{
+      const now=Date.now(), rooms=[];
+      snapshot.forEach(child=>{
+        const room=child.val()||{}, code=child.key;
+        if(room.visibility==="public" && Number(room.players)>0 &&
+           Number(room.players)<6 && now-Number(room.updatedAt||0)<45000) {
+          rooms.push({code,...room});
+        }
+      });
+      rooms.sort((a,b)=>Number(b.updatedAt)-Number(a.updatedAt));
+      renderPublicRooms(rooms);
+      status.textContent=rooms.length?"Active public rooms":"No public rooms are active right now.";
+    },error=>{status.textContent="Could not load rooms: "+error.message;});
+    roomListAttached=true;
+  }
+}
+
+function renderPublicRooms(rooms) {
+  const list=document.getElementById("publicRoomList");
+  list.textContent="";
+  if(!rooms.length) {
+    const empty=document.createElement("p");
+    empty.className="small";
+    empty.textContent="No public rooms found. Create one or join with a code.";
+    list.appendChild(empty);
+    return;
+  }
+  for(const room of rooms) {
+    const row=document.createElement("div"); row.className="roomRow";
+    const label=document.createElement("span");
+    const mapName=trackDefinitions[Number(room.track)]?.name||"Unknown map";
+    label.textContent=room.code+" · "+room.players+"/6 players · "+mapName;
+    const join=document.createElement("button");
+    join.textContent="Join";
+    join.onclick=()=>{document.getElementById("roomInput").value=room.code;joinGame(room.code);};
+    row.appendChild(label); row.appendChild(join); list.appendChild(row);
+  }
+}
+
+async function publishRoomListing() {
+  if(currentRoomVisibility!=="public"||!currentRoomCode) return;
+  const ready=await ensureRoomDirectory();
+  if(!ready) {
+    setStatus("Room created. Public listing needs Firebase setup; share the six-digit code for now.");
+    return;
+  }
+  const user=firebase.auth().currentUser;
+  if(!user) return;
+  roomDirectoryRef=roomDb.ref("rooms/"+currentRoomCode);
+  const entry={owner:user.uid,visibility:"public",players:1,track:selectedTrack,updatedAt:Date.now()};
+  try {
+    await roomDirectoryRef.onDisconnect().remove();
+    await roomDirectoryRef.set(entry);
+    if(roomHeartbeat) clearInterval(roomHeartbeat);
+    roomHeartbeat=setInterval(updateRoomListing,12000);
+  } catch(error) {
+    console.warn("Could not publish room:",error);
+    setStatus("Room works by code, but it could not be listed publicly.");
+  }
+}
+
+function updateRoomListing() {
+  if(!roomDirectoryRef||currentRoomVisibility!=="public") return;
+  roomDirectoryRef.update({
+    players:Math.min(6,Object.keys(connections).length+1),
+    track:selectedTrack,
+    updatedAt:Date.now()
+  }).catch(error=>console.warn("Room listing update failed:",error));
+}
+
+function removeRoomListing() {
+  if(roomHeartbeat) {clearInterval(roomHeartbeat);roomHeartbeat=null;}
+  if(roomDirectoryRef) {roomDirectoryRef.remove().catch(()=>{});roomDirectoryRef=null;}
+}
+
+async function hostGame() {
+  setTrack(Number(document.getElementById("trackSelect").value));
   hostMode=true;
   soloMode=false;
-
+  currentRoomVisibility=document.getElementById("roomVisibility").value;
   setStatus("Creating room...");
+  if(currentRoomVisibility==="public") await ensureRoomDirectory();
 
-  // Generate a random six-digit room code
-  const roomCode = String(
-    Math.floor(100000 + Math.random() * 900000)
-  );
-
-  // Use that code as the actual PeerJS ID
+  const roomCode=String(Math.floor(100000+Math.random()*900000));
+  currentRoomCode=roomCode;
   peer=new Peer(roomCode);
 
   peer.on("open",id=>{
     myId="host";
     createInitialCar();
-
-    document.getElementById("roomCode").textContent=
-      "ROOM CODE: "+id;
-
+    document.getElementById("roomCode").textContent="ROOM CODE: "+id;
+    closeMultiplayerLobby();
     startGame();
-    setStatus("Room created! Share the 6-digit room code.");
+    if(currentRoomVisibility==="public") {
+      publishRoomListing();
+      if(firebaseIsConfigured()) setStatus("Public room created! Share the six-digit code.");
+      else setStatus("Room created! Share the code; add Firebase setup to enable public listing.");
+    } else {
+      setStatus("Private room created! Share the six-digit code.");
+    }
   });
 
   peer.on("connection",conn=>{
+    if(Object.keys(connections).length>=5) {conn.on("open",()=>conn.close());return;}
     connections[conn.peer]=conn;
-
     conn.on("data",data=>{
-      if(data.type==="input"&&cars[data.id]) {
-        cars[data.id].input=data.input;
-      }
+      if(data.type==="input"&&cars[data.id]) cars[data.id].input=data.input;
     });
-
     conn.on("open",()=>{
       const id=conn.peer;
-
       if(!cars[id]) {
         const slot=Object.keys(cars).length;
-
-        cars[id]=makeCar(
-          id,slot,
-          COLORS[slot%COLORS.length]
-        );
+        cars[id]=makeCar(id,slot,COLORS[slot%COLORS.length]);
       }
-
-      conn.send({
-        type:"welcome",
-        id,
-        track:selectedTrack
-      });
+      conn.send({type:"welcome",id,track:selectedTrack,roomCode:currentRoomCode});
+      updateRoomListing();
     });
-
     conn.on("close",()=>{
       delete cars[conn.peer];
       delete connections[conn.peer];
+      updateRoomListing();
     });
   });
 
   peer.on("error",err=>{
-    if(err.type==="unavailable-id") {
-      setStatus(
-        "That code is already in use. Press Create Multiplayer Room again."
-      );
-    } else {
-      setStatus("Connection error: "+err.type);
-    }
+    if(err.type==="unavailable-id") setStatus("That six-digit code is already in use. Try creating the room again.");
+    else setStatus("Connection error: "+err.type);
   });
 }
 
-
-function joinGame() {
-  const code=document
-    .getElementById("roomInput")
-    .value.trim();
-
-  if(!code) {
-    setStatus("Enter a room code first!");
-    return;
-  }
-
-  hostMode=false;
-  soloMode=false;
-
+function joinGame(codeOverride) {
+  const code=(codeOverride||document.getElementById("roomInput").value).trim();
+  if(!/^\\d{6}$/.test(code)) {setStatus("Enter a valid six-digit room code.");return;}
+  hostMode=false; soloMode=false; currentRoomCode=code;
   setStatus("Connecting...");
   peer=new Peer();
 
   peer.on("open",()=>{
-    myConnection=peer.connect(code);
-
+    myConnection=peer.connect(code,{reliable:true});
     myConnection.on("data",data=>{
       if(data.type==="welcome") {
         myId=data.id;
         setTrack(data.track);
+        document.getElementById("roomCode").textContent="ROOM CODE: "+(data.roomCode||code);
+        closeMultiplayerLobby();
         startGame();
         setStatus("Connected!");
       }
-
+      if(data.type==="trackChange") {
+        setTrack(data.track);
+        document.getElementById("finishPanel").style.display="none";
+      }
       if(data.type==="state") {
-        cars=data.cars;
-
-        if(data.coins&&activeTrack) {
-          activeTrack.coins=data.coins;
+        if(typeof data.track==="number"&&data.track!==selectedTrack) {
+          setTrack(data.track);
+          document.getElementById("finishPanel").style.display="none";
         }
+        cars=data.cars;
+        if(data.coins&&activeTrack) activeTrack.coins=data.coins;
       }
     });
-
-    myConnection.on("error",()=>{
-      setStatus("Connection failed.");
-    });
-
-    myConnection.on("close",()=>{
-      setStatus("Disconnected.");
-    });
+    myConnection.on("open",()=>setStatus("Connected to room. Waiting for the host..."));
+    myConnection.on("error",()=>setStatus("Connection failed. Check the code and try again."));
+    myConnection.on("close",()=>setStatus("Disconnected from the room."));
   });
-
-  peer.on("error",err=>{
-    setStatus("Connection error: "+err.type);
-  });
+  peer.on("error",err=>setStatus("Connection error: "+err.type));
 }
 
 function soloGame() {
@@ -1078,6 +1320,8 @@ document.addEventListener("fullscreenchange",()=>{
 
 function backToMenu() {
   gameRunning=false;
+  if(hostMode) removeRoomListing();
+  if(roomListRef&&roomListAttached) {roomListRef.off("value");roomListAttached=false;}
 
   if(document.fullscreenElement) {
     document.exitFullscreen().catch(()=>{});
@@ -1089,6 +1333,9 @@ function backToMenu() {
   myConnection=null;
   connections={};
   cars={};
+  currentRoomCode="";
+  currentRoomVisibility="private";
+  roomDirectoryRef=null;
 
   smoke=[];
   skidMarks=[];
@@ -1097,6 +1344,7 @@ function backToMenu() {
 
   document.getElementById("gameArea").style.display="none";
   document.getElementById("menu").style.display="block";
+  document.getElementById("multiplayerLobby").style.display="none";
   document.getElementById("roomCode").textContent="";
 
   setStatus("Ready to race!");
@@ -1651,6 +1899,12 @@ function updateCar(car,input) {
   car.x=Math.max(12,Math.min(WIDTH-12,car.x));
   car.y=Math.max(12,Math.min(HEIGHT-12,car.y));
 
+  if(car.obstacleCooldown>0) car.obstacleCooldown--;
+  if(hitObstacle(car)) {
+    car.x=oldX;
+    car.y=oldY;
+  }
+
   car.onRoad=checkCarRoad(car);
 
   updateRaceGates(
@@ -1890,7 +2144,8 @@ function update() {
           connections[id].send({
             type:"state",
             cars:state,
-            coins:activeTrack.coins
+            coins:activeTrack.coins,
+            track:selectedTrack
           });
         }
       }
@@ -1963,6 +2218,7 @@ function updateHUD() {
     "Time: "+formatTime(elapsed);
 
   updateLeaderboard();
+  updateFinishPanel();
 }
 
 /* ======================================================
@@ -2013,6 +2269,7 @@ function drawTrack() {
   ctx.stroke();
   ctx.setLineDash([]);
 
+  drawObstacles();
   drawFinishLine();
   drawCheckpoints();
   drawBoostPads();
@@ -2067,6 +2324,48 @@ function drawOneGate(gate,color,label,alpha=1) {
   );
 
   ctx.restore();
+}
+
+function drawObstacles() {
+  for(const obstacle of activeTrack.obstacles) {
+    ctx.save();
+    ctx.translate(obstacle.x,obstacle.y);
+    ctx.rotate(obstacle.angle);
+
+    if(obstacle.type==="cone") {
+      ctx.fillStyle="#ff8b38";
+      ctx.beginPath(); ctx.moveTo(0,-13); ctx.lineTo(-10,10);
+      ctx.lineTo(10,10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle="#fff2d6"; ctx.fillRect(-6,3,12,3);
+    } else if(obstacle.type==="barrier") {
+      ctx.fillStyle="#f2f4f7"; ctx.fillRect(-17,-6,34,12);
+      ctx.fillStyle="#ef4b55";
+      for(let x=-13;x<15;x+=12) {
+        ctx.beginPath(); ctx.moveTo(x,-6); ctx.lineTo(x+7,-6);
+        ctx.lineTo(x+1,6); ctx.lineTo(x-6,6); ctx.closePath(); ctx.fill();
+      }
+    } else {
+      ctx.fillStyle="#9b704b"; ctx.fillRect(-10,-10,20,20);
+      ctx.strokeStyle="#e0b98b"; ctx.lineWidth=2;
+      ctx.strokeRect(-10,-10,20,20);
+      ctx.beginPath(); ctx.moveTo(-8,-8); ctx.lineTo(8,8);
+      ctx.moveTo(8,-8); ctx.lineTo(-8,8); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function hitObstacle(car) {
+  if(car.obstacleCooldown>0) return false;
+  for(const obstacle of activeTrack.obstacles) {
+    if(Math.hypot(car.x-obstacle.x,car.y-obstacle.y)<obstacle.radius+5) {
+      car.obstacleCooldown=18;
+      car.v*=-0.16;
+      addBurst(obstacle.x,obstacle.y,activeTrack.accent,8);
+      return true;
+    }
+  }
+  return false;
 }
 
 function drawFinishLine() {
@@ -2439,6 +2738,55 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
+function resetCarsForTrack() {
+  const oldCars=Object.values(cars);
+  const previousMyCar=cars[myId];
+  cars={};
+  oldCars.forEach((oldCar,slot)=>{
+    cars[oldCar.id]=makeCar(oldCar.id,slot,oldCar.color||COLORS[slot%COLORS.length],!!oldCar.isBot);
+  });
+  if(!cars[myId]) cars[myId]=makeCar(myId,0,previousMyCar?.color||COLORS[0],false);
+  smoke=[]; skidMarks=[]; particles=[];
+}
+
+function beginNextRace() {
+  if(!hostMode&&!soloMode) return;
+  const nextIndex=Number(document.getElementById("nextTrackSelect").value);
+  if(!Number.isInteger(nextIndex)||nextIndex<0||nextIndex>=trackDefinitions.length) return;
+  setTrack(nextIndex);
+  resetCarsForTrack();
+  paused=false;
+  document.getElementById("finishPanel").style.display="none";
+  if(hostMode) {
+    for(const id in connections) {
+      if(connections[id]?.open) connections[id].send({type:"trackChange",track:nextIndex});
+    }
+    updateRoomListing();
+  }
+}
+
+function updateFinishPanel() {
+  const panel=document.getElementById("finishPanel");
+  const title=document.getElementById("finishTitle");
+  const message=document.getElementById("finishMessage");
+  const controls=document.getElementById("nextRaceControls");
+  const car=cars[myId];
+  if(!gameRunning||!car||!car.finished) {panel.style.display="none";return;}
+  panel.style.display="block";
+  if(hostMode||soloMode) {
+    title.textContent="RACE FINISHED!";
+    message.textContent=hostMode
+      ?"Choose the next map. Everyone in this room moves to it without reconnecting."
+      :"Choose another map for your next solo race.";
+    controls.style.display="block";
+    document.getElementById("nextTrackSelect").value=String(selectedTrack);
+  } else {
+    title.textContent="YOU FINISHED!";
+    message.textContent="Waiting for the room host to choose the next map...";
+    controls.style.display="none";
+  }
+}
+
 /* ======================================================
    30. MAP DESCRIPTIONS
 ====================================================== */
@@ -2448,8 +2796,24 @@ const mapDescriptions=[
   "A winding desert route with long straights and sharp bends.",
   "A long city circuit with tight corners and buildings.",
   "A winding mountain route with snowy scenery.",
-  "A long harbor circuit with sweeping corners and cargo yards."
+  "A long harbor circuit with sweeping corners and cargo yards.",
+  "A sun-baked speedway with long bends and orange desert scenery.",
+  "A twisting forest course surrounded by dense twilight trees.",
+  "A volcanic circuit with dark rock formations and glowing lava colours.",
+  "A futuristic industrial course with tight turns and glowing structures."
 ];
+
+function populateNextTrackSelect() {
+  const select=document.getElementById("nextTrackSelect");
+  select.innerHTML="";
+  trackDefinitions.forEach((track,index)=>{
+    const option=document.createElement("option");
+    option.value=String(index);
+    option.textContent=track.name;
+    select.appendChild(option);
+  });
+}
+populateNextTrackSelect();
 
 document.getElementById("trackSelect").addEventListener(
   "change",
