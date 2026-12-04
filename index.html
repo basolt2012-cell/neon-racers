@@ -891,6 +891,7 @@ function setStatus(text) {
   document.getElementById("status").textContent=text;
 }
 
+
 function hostGame() {
   setTrack(
     Number(document.getElementById("trackSelect").value)
@@ -900,7 +901,14 @@ function hostGame() {
   soloMode=false;
 
   setStatus("Creating room...");
-  peer=new Peer();
+
+  // Generate a random six-digit room code
+  const roomCode = String(
+    Math.floor(100000 + Math.random() * 900000)
+  );
+
+  // Use that code as the actual PeerJS ID
+  peer=new Peer(roomCode);
 
   peer.on("open",id=>{
     myId="host";
@@ -910,7 +918,7 @@ function hostGame() {
       "ROOM CODE: "+id;
 
     startGame();
-    setStatus("Room created! Share the room code.");
+    setStatus("Room created! Share the 6-digit room code.");
   });
 
   peer.on("connection",conn=>{
@@ -948,9 +956,16 @@ function hostGame() {
   });
 
   peer.on("error",err=>{
-    setStatus("Connection error: "+err.type);
+    if(err.type==="unavailable-id") {
+      setStatus(
+        "That code is already in use. Press Create Multiplayer Room again."
+      );
+    } else {
+      setStatus("Connection error: "+err.type);
+    }
   });
 }
+
 
 function joinGame() {
   const code=document
