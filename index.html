@@ -2779,7 +2779,10 @@ function updateFinishPanel() {
       ?"Choose the next map. Everyone in this room moves to it without reconnecting."
       :"Choose another map for your next solo race.";
     controls.style.display="block";
-    document.getElementById("nextTrackSelect").value=String(selectedTrack);
+    if(panel.dataset.initialized!=="yes") {
+      document.getElementById("nextTrackSelect").value=String(selectedTrack);
+      panel.dataset.initialized="yes";
+    }
   } else {
     title.textContent="YOU FINISHED!";
     message.textContent="Waiting for the room host to choose the next map...";
