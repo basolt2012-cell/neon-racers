@@ -495,75 +495,34 @@ function createCornerRailings(samples,roadWidth,tunnels=[]) {
   }
   return rails;
 }
-function createSecretShortcuts(samples,roadWidth) {
-  const count=samples.length;
-  const regions=[[0.15,0.27],[0.43,0.55],[0.71,0.83]];
-  const candidates=[];
-
-  for(const [fromF,toF] of regions) {
-    const from=Math.floor(count*fromF);
-    const to=Math.floor(count*toF);
-    const span=Math.min(12,Math.floor((to-from)*0.32));
-    let bestIndex=-1,bestBend=0;
-
-    // Keep both tunnel portals between checkpoints.
-    for(let i=from+span;i<=to-span;i++) {
-      const prev=samples[(i-5+count)%count],p=samples[i],next=samples[(i+5)%count];
-      const ax=p.x-prev.x,ay=p.y-prev.y,bx=next.x-p.x,by=next.y-p.y;
-      const al=Math.hypot(ax,ay)||1,bl=Math.hypot(bx,by)||1;
-      const bend=Math.abs(Math.atan2((ax*by-ay*bx)/(al*bl),(ax*bx+ay*by)/(al*bl)));
-      if(bend>bestBend){bestBend=bend;bestIndex=i;}
-    }
-    if(bestIndex<0||bestBend<0.12)continue;
-
-    const entryIndex=bestIndex-span;
-    const exitIndex=bestIndex+span;
-    const start=samples[entryIndex],end=samples[exitIndex];
-    const prev=samples[(bestIndex-5+count)%count],next=samples[(bestIndex+5)%count],p=samples[bestIndex];
-
-    let tx=next.x-prev.x,ty=next.y-prev.y;
-    const tangentLength=Math.hypot(tx,ty)||1;tx/=tangentLength;ty/=tangentLength;
-    const turn=(p.x-prev.x)*(next.y-p.y)-(p.y-prev.y)*(next.x-p.x);
-    const tunnelSide=Math.sign(turn||1);
-    const nx=-ty*tunnelSide,ny=tx*tunnelSide;
-
-    let startTX=samples[entryIndex+3].x-start.x;
-    let startTY=samples[entryIndex+3].y-start.y;
-    let endTX=end.x-samples[exitIndex-3].x;
-    let endTY=end.y-samples[exitIndex-3].y;
-    const startLength=Math.hypot(startTX,startTY)||1,endLength=Math.hypot(endTX,endTY)||1;
-    startTX/=startLength;startTY/=startLength;endTX/=endLength;endTY/=endLength;
-
-    const chord=Math.hypot(end.x-start.x,end.y-start.y);
-    const handle=chord*0.30;
-    const inward=roadWidth*1.12;
-    const c1={x:start.x+startTX*handle+nx*inward,y:start.y+startTY*handle+ny*inward};
-    const c2={x:end.x-endTX*handle+nx*inward,y:end.y-endTY*handle+ny*inward};
-    const points=[];
-    for(let step=0;step<=48;step++) {
-      const t=step/48,u=1-t;
-      points.push({
-        x:u*u*u*start.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*end.x,
-        y:u*u*u*start.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*end.y
-      });
-    }
-
-    let mainLength=0,routeLength=0;
-    for(let i=0;i<exitIndex-entryIndex;i++) {
-      const a=samples[entryIndex+i],b=samples[entryIndex+i+1];
-      mainLength+=Math.hypot(b.x-a.x,b.y-a.y);
-    }
-    for(let i=1;i<points.length;i++)routeLength+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
-
-    if(routeLength<mainLength*0.985) {
-      candidates.push({
-        points,width:Math.max(68,roadWidth*0.86),name:"Underground tunnel",tunnel:true,
-        tunnelSide,entryIndex,exitIndex,bend:bestBend,routeLength,mainLength
-      });
-    }
+function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
+  const count=surfaceSamples.length,entryIndex=Math.floor(count*0.32),exitIndex=Math.floor(count*0.405);
+  const surfaceEntry=createGate(surfaceSamples,entryIndex,"TUNNEL");
+  const surfaceExit=createGate(surfaceSamples,exitIndex,"SURFACE");
+  // A separate open course: a long chain of bends on its own lower level.
+  const layout=kind==="snow"
+    ?[[135,340],[220,220],[355,210],[470,320],[545,490],[660,560],[785,490],[845,350],[930,325]]
+    :[[140,500],[205,390],[310,325],[430,365],[495,505],[600,565],[735,495],[790,370],[920,310]];
+  const points=layout.map(p=>({x:p[0]*WORLD_SCALE*1.08,y:p[1]*WORLD_SCALE*1.08}));
+  const samples=[],steps=18;
+  for(let i=0;i<points.length-1;i++){
+    const p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];
+    for(let j=0;j<steps;j++)samples.push(catmullRom(p0,p1,p2,p3,j/steps));
   }
-
-  return candidates.sort((a,b)=>b.bend-a.bend).slice(0,2);
+  samples.push({...points[points.length-1]});
+  const railOffset=roadWidth/2+13;
+  const rails=[-1,1].map(side=>({side,points:samples.map((p,i)=>{
+    const before=samples[Math.max(0,i-1)],after=samples[Math.min(samples.length-1,i+1)];
+    const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
+    return {x:p.x-dy/len*side*railOffset,y:p.y+dx/len*side*railOffset};
+  })}));
+  const rocks=[];
+  for(let x=45;x<WORLD_WIDTH-35;x+=96)for(let y=45;y<WORLD_HEIGHT-35;y+=90){
+    const seed=Math.abs(Math.sin(x*17.17+y*31.73+(kind==="snow"?91:27)));
+    if(seed<0.58||distanceToOpenPath(x,y,samples)<roadWidth/2+52)continue;
+    rocks.push({x,y,size:12+seed*22,seed});
+  }
+  return {name:kind==="snow"?"Crystal Underway":"Ancient Underpass",kind,samples,width:roadWidth,rails,rocks,entryIndex,exitIndex,surfaceEntry,surfaceExit,exitPosition:surfaceSamples[Math.min(count-1,exitIndex+3)]};
 }
 
 function distanceToOpenPath(x,y,points) {
@@ -689,10 +648,9 @@ function generateTrack(def,index) {
     };
   }).filter(Boolean);
 
-  const shortcuts=def.secretTunnel
-    ?createSecretShortcuts(samples,def.roadWidth)
-    :[];
-  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth,shortcuts);
+  const underground=def.secretTunnel?createUndergroundLevel(samples,def.roadWidth,def.kind):null;
+  const shortcuts=[];
+  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth);
   const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
     const first=w.segment*16,sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
     return sides.map(side=>({points:Array.from({length:17},(_,j)=>{
@@ -729,6 +687,7 @@ function generateTrack(def,index) {
     boostPads,
     ramps,
     enemies,
+    underground,
     coins,
     obstacles:obstacles.map((o,i)=>({...o,moving:!!def.movingHazards&&i%3===0,homeX:o.x,homeY:o.y,movePhase:i*1.7,moveRange:40+i%2*22})),
     railings,
@@ -935,6 +894,9 @@ function makeCar(id,slot,color,isBot=false) {
     airHeight:0,
     rampCooldown:0,
     enemyCooldown:0,
+    layer:"surface",
+    tunnelProgress:0,
+    enterTunnelWasDown:false,
 
     onRoad:true,
     input:{},
