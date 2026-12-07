@@ -1984,7 +1984,7 @@ function getBotInput(car) {
   const target={x:targetBase.x-ty*lane,y:targetBase.y+tx*lane};
   const desired=Math.atan2(target.x-car.x,-(target.y-car.y)),error=normalizeAngle(desired-car.a),corner=Math.abs(error);
   const speedLimit=settings.maxSpeed+Math.sin(performance.now()/1700+botNumber)*0.18;
-  car.botStuckFrames=(car.v<0.45?car.botStuckFrames||0:0)+1;
+  car.botStuckFrames=car.v<0.45?(car.botStuckFrames||0)+1:0;
   if(car.botStuckFrames>150){resetCarAtNearestPoint(car,car.botProgressIndex);car.botStuckFrames=0;}
   return {
     up:(corner<1.12&&car.v<speedLimit)||car.v<2.5,
