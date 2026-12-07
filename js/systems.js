@@ -1582,8 +1582,8 @@ function drawTrack() {
   ctx.lineWidth=activeTrack.roadWidth;
   ctx.stroke();
 
-  drawSecretShortcuts();
   drawCornerRailings();
+  drawSecretShortcuts();
 
   drawTrackPath();
   ctx.strokeStyle="#f1d56d";
