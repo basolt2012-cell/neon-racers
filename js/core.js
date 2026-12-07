@@ -601,7 +601,7 @@ function generateTrack(def,index) {
       return {x:p.x-dy/len*side*(def.roadWidth/2+10)*WORLD_SCALE,y:p.y+dx/len*side*(def.roadWidth/2+10)*WORLD_SCALE};
     })}));
   });
-  const shortcuts=createSecretShortcuts(samples,def.roadWidth);
+  const shortcuts=def.secretTunnel?createSecretShortcuts(samples,def.roadWidth):[];
 
   // Optional side routes branch away from the main circuit and rejoin it.
   const splitRoutes=(def.multiRoute||def.secretTunnel)?[0,1,2].map((routeIndex)=>{
