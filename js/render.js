@@ -97,6 +97,27 @@ function drawUndergroundTrack(tunnel) {
   path();ctx.strokeStyle=crystal?"#496b9d":"#53604c";ctx.lineWidth=tunnel.width+16;ctx.stroke();
   path();ctx.strokeStyle=crystal?"#283b59":"#303b34";ctx.lineWidth=tunnel.width;ctx.stroke();
   path();ctx.strokeStyle=crystal?"#83cfff":"#b9bd7a";ctx.lineWidth=2;ctx.setLineDash([12,17]);ctx.stroke();ctx.setLineDash([]);
+
+  // Alternate checkpoint for the surface CP3. Either gate advances the
+  // same race checkpoint index, so racers never need to collect both.
+  for(const gate of tunnel.checkpointGates||[]) {
+    const half=tunnel.width*0.48;
+    ctx.save();ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=18;
+    ctx.strokeStyle="#ffffff";ctx.lineWidth=10;
+    ctx.beginPath();
+    ctx.moveTo(gate.x-gate.nx*half,gate.y-gate.ny*half);
+    ctx.lineTo(gate.x+gate.nx*half,gate.y+gate.ny*half);
+    ctx.stroke();
+    ctx.shadowBlur=0;ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=4;
+    ctx.beginPath();
+    ctx.moveTo(gate.x-gate.nx*half,gate.y-gate.ny*half);
+    ctx.lineTo(gate.x+gate.nx*half,gate.y+gate.ny*half);
+    ctx.stroke();
+    ctx.fillStyle="#ffffff";ctx.font="bold 14px Arial";ctx.textAlign="center";
+    ctx.fillText("CP3 • ALT",gate.x-gate.nx*12,gate.y-gate.ny*12-18);
+    ctx.restore();
+  }
+
   for(const rail of tunnel.rails||[]) {
     const rp=()=>{ctx.beginPath();rail.points.forEach((p,i)=>{if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});};
     rp();ctx.strokeStyle="#080d16";ctx.lineWidth=15;ctx.stroke();
