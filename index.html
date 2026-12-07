@@ -192,7 +192,7 @@ canvas {
   align-items:center;
   gap:2px 12px;
 }
-.bindingGrid button { min-width:105px; margin:2px; padding:7px 10px; }
+.bindingGrid button { min-width:105px; margin:2px; padding:7px 10px; }\n.keybindFixed { min-width:105px; margin:2px; padding:7px 10px; border:1px solid #00eaff; border-radius:6px; background:#12334a; color:#fff; }
 #gameArea:fullscreen #controlSettings { display:none; }
 
 #gameArea:fullscreen {
@@ -311,6 +311,20 @@ canvas {
   <button onclick="soloGame()">Solo Race</button>
   <button onclick="openMultiplayerLobby()">Multiplayer</button>
   <button onclick="openMapEditor()">MAP EDITOR</button>
+
+  <div id="controlSettings">
+    <strong>KEYBINDS</strong>
+    <span class="small">Change any control below before starting a race. Press Escape to cancel a key change.</span>
+    <div class="bindingGrid">
+      <span>Accelerate</span><button type="button" data-bind="up">Change</button>
+      <span>Brake / Reverse</span><button type="button" data-bind="down">Change</button>
+      <span>Turn left</span><button type="button" data-bind="left">Change</button>
+      <span>Turn right</span><button type="button" data-bind="right">Change</button>
+      <span>Drift</span><button type="button" data-bind="drift">Change</button>
+      <span>Nitro</span><button type="button" data-bind="nitro">Change</button>
+      <span>Reset car</span><button type="button" data-bind="reset">Change</button>
+      <span>Toggle fullscreen</span><strong class="keybindFixed">F</strong>
+    </div>
 
   <div id="mapEditor" style="display:none">
     <h2>MAP EDITOR</h2>
@@ -432,18 +446,7 @@ canvas {
     SPACE Drift · SHIFT Nitro · P Pause · R Reset
   </p>
 
-  <div id="controlSettings">
-    <strong>CONTROL SETTINGS</strong>
-    <span class="small">Choose Change, then press the key you want to use.</span>
-    <div class="bindingGrid">
-      <span>Accelerate</span><button type="button" data-bind="up">Change</button>
-      <span>Brake / Reverse</span><button type="button" data-bind="down">Change</button>
-      <span>Turn left</span><button type="button" data-bind="left">Change</button>
-      <span>Turn right</span><button type="button" data-bind="right">Change</button>
-      <span>Drift</span><button type="button" data-bind="drift">Change</button>
-      <span>Nitro</span><button type="button" data-bind="nitro">Change</button>
-      <span>Reset car</span><button type="button" data-bind="reset">Change</button>
-    </div>
+
     <span id="bindingStatus" class="small" aria-live="polite">Default controls: WASD / arrows, Space, Shift, R.</span>
   </div>
 
@@ -1834,6 +1837,7 @@ document.addEventListener("keydown",e=>{
   }
   if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
   if(k==="p"&&!e.repeat&&gameRunning) togglePause();
+  if(k==="f"&&!e.repeat) { e.preventDefault(); toggleFullscreen(); return; }
   keys[k]=true;
 });
 document.addEventListener("keyup",e=>{
@@ -2294,11 +2298,11 @@ function updateCar(car,input) {
     }
   }
 
-  // Holding the accelerator on grass causes a strong speed penalty.
+  // Holding the accelerator on grass gradually bleeds speed.
   // Coasting off-road keeps its normal gentle grass drag.
   if(!car.onRoad&&input.up&&car.v>0) {
-    car.v*=0.90;
-    car.v=Math.min(car.v,3.0);
+    car.v*=0.985;
+    car.v=Math.min(car.v,6.0);
   }
 
   car.v=Math.max(-2.2,car.v);
