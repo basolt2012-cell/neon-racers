@@ -786,7 +786,8 @@ function createSecretShortcuts(samples,roadWidth) {
     const p=samples[bestIndex], pNext=samples[(bestIndex+5)%count];
     const cross=(p.x-prev.x)*(pNext.y-p.y)-(p.y-prev.y)*(pNext.x-p.x);
     const inside=-Math.sign(cross||1);
-    const control={x:(start.x+end.x)/2-ty*inside*28,y:(start.y+end.y)/2+tx*inside*28};
+    // A direct line through the inside of the bend creates the secret cut.
+    const control={x:(start.x+end.x)/2,y:(start.y+end.y)/2};
     const points=[];
     for(let step=0;step<=28;step++) {
       const t=step/28, inv=1-t;
@@ -798,7 +799,7 @@ function createSecretShortcuts(samples,roadWidth) {
       mainLength+=Math.hypot(p2.x-p1.x,p2.y-p1.y);
     }
     for(let i=1;i<points.length;i++) cutLength+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
-    if(bestBend>0.10&&cutLength<mainLength*0.94) shortcuts.push({points,width:Math.max(58,roadWidth*0.68),name:"Secret shortcut"});
+    if(bestBend>0.10&&cutLength<mainLength*0.995) shortcuts.push({points,width:Math.max(58,roadWidth*0.68),name:"Secret shortcut"});
   }
   return shortcuts;
 }
