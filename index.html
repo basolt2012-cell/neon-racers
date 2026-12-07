@@ -722,7 +722,7 @@ name:"Jungle Run",kind:"jungle",roadWidth:116,grass:"#174b35",road:"#3d4d4a",bor
 points:[[445,70],[580,85],[710,145],[830,235],[860,350],[780,430],[855,530],[720,565],[600,510],[490,440],[370,520],[230,565],[105,470],[95,350],[160,260],[90,165],[225,105],[340,75]]
 },
 {
-name:"Zero Gravity",kind:"industrial",roadWidth:108,grass:"#101d3c",road:"#424c63",border:"#b5caff",accent:"#a68bff",lowGravity:true,magnetic:true,multiRoute:true,boostRings:true,
+name:"Zero Gravity",kind:"industrial",roadWidth:116,grass:"#101d3c",road:"#424c63",border:"#b5caff",accent:"#a68bff",lowGravity:false,magnetic:false,multiRoute:true,boostRings:true,
 points:[[450,65],[600,95],[745,165],[850,270],[820,390],[700,445],[840,535],[690,570],[550,500],[435,430],[320,510],[175,560],[85,455],[130,330],[235,270],[145,170],[290,105]]
 }
 ];
@@ -789,20 +789,24 @@ function catmullRom(p0,p1,p2,p3,t) {
   const t2=t*t;
   const t3=t2*t;
 
+  const x=0.5*(
+    2*p1.x+
+    (-p0.x+p2.x)*t+
+    (2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+
+    (-p0.x+3*p1.x-3*p2.x+p3.x)*t3
+  );
+  const y=0.5*(
+    2*p1.y+
+    (-p0.y+p2.y)*t+
+    (2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+
+    (-p0.y+3*p1.y-3*p2.y+p3.y)*t3
+  );
+  // Keep the spline from overshooting tight control points and forming spikes.
+  const padX=Math.abs(p2.x-p1.x)*0.12+0.5;
+  const padY=Math.abs(p2.y-p1.y)*0.12+0.5;
   return {
-    x:0.5*(
-      2*p1.x+
-      (-p0.x+p2.x)*t+
-      (2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+
-      (-p0.x+3*p1.x-3*p2.x+p3.x)*t3
-    ),
-
-    y:0.5*(
-      2*p1.y+
-      (-p0.y+p2.y)*t+
-      (2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+
-      (-p0.y+3*p1.y-3*p2.y+p3.y)*t3
-    )
+    x:Math.max(Math.min(p1.x,p2.x)-padX,Math.min(Math.max(p1.x,p2.x)+padX,x)),
+    y:Math.max(Math.min(p1.y,p2.y)-padY,Math.min(Math.max(p1.y,p2.y)+padY,y))
   };
 }
 
@@ -2400,7 +2404,7 @@ function updateCar(car,input) {
 
   // Keep the original low drift grip.
   // Steering and drift grip stay exactly the same on road and grass.
-  const grip=(drifting?DRIFT_GRIP:NORMAL_GRIP)*(activeTrack.lowGravity?0.48:1);
+  const grip=(drifting?DRIFT_GRIP:NORMAL_GRIP)*(activeTrack.lowGravity?0.9:1);
 
   car.dx+=(targetX-car.dx)*grip;
   car.dy+=(targetY-car.dy)*grip;
@@ -2417,8 +2421,8 @@ function updateCar(car,input) {
     const before=samples[(idx-2+samples.length)%samples.length],after=samples[(idx+2)%samples.length];
     const len=Math.hypot(after.x-before.x,after.y-before.y)||1;
     const polarity=Math.sin((idx/samples.length)*Math.PI*6)>=0?1:-1;
-    car.dx+=-(after.y-before.y)/len*0.095*polarity;
-    car.dy+=(after.x-before.x)/len*0.095*polarity;
+    car.dx+=-(after.y-before.y)/len*0.025*polarity;
+    car.dy+=(after.x-before.x)/len*0.025*polarity;
     const dl=Math.hypot(car.dx,car.dy)||1;car.dx/=dl;car.dy/=dl;
   }
 
