@@ -145,6 +145,16 @@ function drawTunnelEntranceMarker() {
   drawPath();ctx.strokeStyle=activeTrack.border;ctx.lineWidth=tunnel.entranceWidth+8;ctx.stroke();
   drawPath();ctx.strokeStyle=activeTrack.road;ctx.lineWidth=tunnel.entranceWidth;ctx.stroke();
   drawPath();ctx.strokeStyle=activeTrack.accent;ctx.globalAlpha=0.45;ctx.lineWidth=2;ctx.setLineDash([12,12]);ctx.stroke();ctx.setLineDash([]);
+  // Small forward chevrons make the cave branch read clearly as a route
+  // splitting away from the main circuit.
+  ctx.globalAlpha=0.9;ctx.strokeStyle="#ffffff";ctx.lineWidth=3;ctx.lineCap="round";
+  for(const fraction of [0.38,0.62,0.82]) {
+    const index=Math.floor((tunnel.entrancePath.length-1)*fraction);
+    const p=tunnel.entrancePath[index],before=tunnel.entrancePath[Math.max(0,index-2)],after=tunnel.entrancePath[Math.min(tunnel.entrancePath.length-1,index+2)];
+    const angle=Math.atan2(after.y-before.y,after.x-before.x);
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angle);
+    ctx.beginPath();ctx.moveTo(-8,-7);ctx.lineTo(0,0);ctx.lineTo(-8,7);ctx.stroke();ctx.restore();
+  }
 
   const mouth=tunnel.entrancePath[tunnel.entrancePath.length-1];
   const before=tunnel.entrancePath[tunnel.entrancePath.length-4];
