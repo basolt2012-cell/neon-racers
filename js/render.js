@@ -46,24 +46,32 @@ function drawOneGate(gate,color,label,alpha=1) {
 
 function drawCornerRailings() {
   const rails=activeTrack.railings||[];
-  if(!rails.length) return;
+  if(!rails.length)return;
   ctx.save();
   ctx.lineCap="round";
+  ctx.lineJoin="round";
   for(const rail of rails) {
-    for(const segment of rail.segments||[]) {
-      const path=()=>{
-        ctx.beginPath();
-        ctx.moveTo(segment.a.x,segment.a.y);
-        ctx.lineTo(segment.b.x,segment.b.y);
-      };
-      path();ctx.strokeStyle="#121a27";ctx.lineWidth=13;ctx.stroke();
-      path();ctx.strokeStyle="#8fa3b6";ctx.lineWidth=8;ctx.stroke();
-      path();ctx.strokeStyle="#d9e3ed";ctx.lineWidth=4;ctx.stroke();
-      path();ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=1.5;ctx.globalAlpha=0.8;ctx.stroke();ctx.globalAlpha=1;
-    }
+    const drawConnectedPath=()=>{
+      ctx.beginPath();
+      let previous=null;
+      for(const segment of rail.segments||[]) {
+        if(previous&&Math.hypot(previous.x-segment.a.x,previous.y-segment.a.y)<2.5) {
+          ctx.lineTo(segment.b.x,segment.b.y);
+        } else {
+          ctx.moveTo(segment.a.x,segment.a.y);
+          ctx.lineTo(segment.b.x,segment.b.y);
+        }
+        previous=segment.b;
+      }
+    };
+    drawConnectedPath();ctx.strokeStyle="#121a27";ctx.lineWidth=14;ctx.stroke();
+    drawConnectedPath();ctx.strokeStyle="#52677b";ctx.lineWidth=9;ctx.stroke();
+    drawConnectedPath();ctx.strokeStyle="#d9e3ed";ctx.lineWidth=5;ctx.stroke();
+    drawConnectedPath();ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=1.6;ctx.globalAlpha=0.82;ctx.stroke();ctx.globalAlpha=1;
   }
   ctx.restore();
 }
+
 function drawSecretShortcuts() {
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false||shortcut.points.length<2) continue;
