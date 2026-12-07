@@ -1,0 +1,276 @@
+/* ======================================================
+   30. MAP DESCRIPTIONS
+====================================================== */
+
+const mapDescriptions=[
+  "A long coastal route with sweeping turns and forest scenery.",
+  "A winding desert route with long straights and sharp bends.",
+  "A long city circuit with tight corners and buildings.",
+  "A winding mountain route with snowy scenery.",
+  "A long harbor circuit with sweeping corners and cargo yards.",
+  "A sun-baked speedway with long bends and orange desert scenery.",
+  "A twisting forest course surrounded by dense twilight trees.",
+  "A volcanic circuit with dark rock formations and glowing lava colours.",
+  "A futuristic industrial course with tight turns and glowing structures.",
+  "Floating platforms, magnetic bends and glowing boost rings.",
+  "Lava rivers, shifting bridges and moving hazards.",
+  "A neon city circuit with teleport pads and alternate rooftop routes.",
+  "Ancient jungle ruins with hidden passages and branching routes.",
+  "Crystal tunnels with low-gravity handling and secret passages.",
+  "A jungle course with moving hazards, waterfalls and boost rings.",
+  "A low-gravity circuit with magnetic bends and three route choices."
+];
+
+
+let editorPoints=[];
+let editorObjects=[];
+let editorWallStart=null;
+let editorWallSections=[];
+let editorTool="road";
+let editorSavedIndex=-1;
+const editorThemes={
+  forest:{grass:"#123b35",road:"#343b49",border:"#b9dce8",accent:"#00eaff"},
+  desert:{grass:"#96734a",road:"#514b47",border:"#f6d69a",accent:"#ffc46b"},
+  city:{grass:"#263142",road:"#3d4654",border:"#d1d8e0",accent:"#ff4f8b"},
+  snow:{grass:"#8da7a9",road:"#53616b",border:"#eafaff",accent:"#b6f5ff"},
+  harbor:{grass:"#24506b",road:"#344651",border:"#d6e5ec",accent:"#5df2ff"},
+  jungle:{grass:"#102f2d",road:"#35454a",border:"#a4d6a8",accent:"#9cff83"},
+  volcano:{grass:"#39272b",road:"#454047",border:"#ff9b59",accent:"#ff623d"},
+  industrial:{grass:"#343c50",road:"#414956",border:"#c4d2e8",accent:"#bc8cff"}
+};
+
+function openMapEditor() {
+  document.getElementById("multiplayerLobby").style.display="none";
+  document.getElementById("mapEditor").style.display="block";
+  const saved=trackDefinitions.find(t=>t.isCustom);
+  if(saved) {
+    editorPoints=saved.points.map(p=>[p[0],p[1]]);
+    editorObjects=Array.isArray(saved.editorObjects)?saved.editorObjects.map(o=>({...o})).filter(o=>o.type!=="wall"):[];
+    editorWallSections=Array.isArray(saved.editorWallSections)?saved.editorWallSections.map(w=>({...w})):[];
+    document.getElementById("editorName").value=saved.name;
+    document.getElementById("editorTheme").value=saved.kind;
+    document.getElementById("editorRoadWidth").value=saved.roadWidth;
+    editorSavedIndex=trackDefinitions.indexOf(saved);
+  } else {
+    editorPoints=[];
+    editorObjects=[];
+    editorWallSections=[];
+    editorSavedIndex=-1;
+  }
+  drawEditorPreview();
+}
+function closeMapEditor(){document.getElementById("mapEditor").style.display="none";}
+
+function drawEditorPreview() {
+  const canvas=document.getElementById("editorCanvas");
+  if(!canvas)return;
+  const c=canvas.getContext("2d");
+  const theme=editorThemes[document.getElementById("editorTheme").value]||editorThemes.forest;
+  const width=Number(document.getElementById("editorRoadWidth").value);
+  c.fillStyle=theme.grass;c.fillRect(0,0,canvas.width,canvas.height);
+  if(editorPoints.length>1) {
+    c.beginPath();c.moveTo(editorPoints[0][0],editorPoints[0][1]);
+    editorPoints.slice(1).forEach(p=>c.lineTo(p[0],p[1]));
+    if(editorPoints.length>=3)c.closePath();
+    c.lineCap="round";c.lineJoin="round";
+    c.strokeStyle="#111923";c.lineWidth=width+15;c.stroke();
+    c.strokeStyle=theme.border;c.lineWidth=width+6;c.stroke();
+    c.strokeStyle=theme.road;c.lineWidth=width;c.stroke();
+    c.strokeStyle=theme.accent;c.lineWidth=2;c.setLineDash([12,12]);c.stroke();c.setLineDash([]);
+  }
+  editorObjects.forEach(o=>drawEditorObject(c,o));
+  drawEditorWallSections(c);
+  if(editorTool==="roadWall"&&editorPoints.length>1){c.save();c.fillStyle="rgba(0,234,255,.16)";for(const w of editorWallSections){const p=editorPoints[w.segment],q=editorPoints[(w.segment+1)%editorPoints.length];if(p&&q){c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.lineWidth=Number(document.getElementById("editorRoadWidth").value)+20;c.strokeStyle="#00eaff";c.stroke();}}c.restore();}
+  if(editorWallStart){c.strokeStyle="#ffe44d";c.lineWidth=5;c.beginPath();c.arc(editorWallStart[0],editorWallStart[1],10,0,Math.PI*2);c.stroke();}
+  editorPoints.forEach((p,i)=>{
+    c.beginPath();c.arc(p[0],p[1],i===0?9:6,0,Math.PI*2);
+    c.fillStyle=i===0?"#ffe44d":"#ffffff";c.fill();
+    c.fillStyle="#101b2c";c.font="bold 12px Arial";c.textAlign="center";c.fillText(String(i+1),p[0],p[1]+4);
+  });
+  document.getElementById("editorPointCount").textContent=editorPoints.length+" points";
+  document.getElementById("editorObjectCount").textContent=editorObjects.length+" placed items";
+}
+function drawEditorWallSections(c) {
+  const width=Number(document.getElementById("editorRoadWidth").value);
+  c.save();c.lineCap="round";
+  for(const w of editorWallSections){const a=editorPoints[w.segment],b=editorPoints[(w.segment+1)%editorPoints.length];if(!a||!b)continue;
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+    for(const side of (w.side==="both"?[-1,1]:[w.side==="left"?-1:1])){
+      const off=width/2+10;c.strokeStyle="#111923";c.lineWidth=13;c.beginPath();c.moveTo(a[0]+nx*side*off,a[1]+ny*side*off);c.lineTo(b[0]+nx*side*off,b[1]+ny*side*off);c.stroke();
+      c.strokeStyle="#dce6f0";c.lineWidth=7;c.beginPath();c.moveTo(a[0]+nx*side*off,a[1]+ny*side*off);c.lineTo(b[0]+nx*side*off,b[1]+ny*side*off);c.stroke();
+    }
+  }c.restore();
+}
+function selectEditorTool(tool){
+  editorTool=tool;editorWallStart=null;
+  document.querySelectorAll(".editorItem").forEach(b=>b.classList.toggle("active",b.dataset.tool===tool));
+  document.getElementById("editorHelp").textContent=tool==="road"?"Tap the map to add road control points in order.":tool==="erase"?"Tap an object, wall section or road point to delete it.":"Selected: "+tool+". "+(tool==="roadWall"?"Tap a road section to toggle its guardrails.":"Tap the map to place this item.");
+  drawEditorPreview();
+}
+function nearestEditorSegment(point){
+  let best={index:-1,distance:Infinity};
+  for(let i=0;i<editorPoints.length;i++){
+    const a=editorPoints[i],b=editorPoints[(i+1)%editorPoints.length];
+    const d=pointSegmentDistance(point[0],point[1],a[0],a[1],b[0],b[1]);
+    if(d<best.distance)best={index:i,distance:d};
+  }
+  return best;
+}
+function toggleEditorWall(point){
+  if(editorPoints.length<3){document.getElementById("editorHelp").textContent="Draw at least 3 road points before adding road walls.";return;}
+  const hit=nearestEditorSegment(point);
+  if(hit.index<0||hit.distance>Number(document.getElementById("editorRoadWidth").value)/2+45){document.getElementById("editorHelp").textContent="Tap closer to a road section to add its walls.";return;}
+  const side=document.getElementById("editorWallSide").value;
+  const existing=editorWallSections.findIndex(w=>w.segment===hit.index&&w.side===side);
+  if(existing>=0)editorWallSections.splice(existing,1);
+  else editorWallSections.push({segment:hit.index,side});
+  document.getElementById("editorHelp").textContent="Road section "+(hit.index+1)+" wall setting updated.";
+}
+function editorCanvasPoint(event) {
+  const canvas=document.getElementById("editorCanvas");
+  const rect=canvas.getBoundingClientRect();
+  return [
+    Math.max(35,Math.min(965,(event.clientX-rect.left)*canvas.width/rect.width)),
+    Math.max(35,Math.min(615,(event.clientY-rect.top)*canvas.height/rect.height))
+  ];
+}
+function drawEditorObject(c,o) {
+  c.save();c.translate(o.x,o.y);c.rotate(o.angle||0);
+  if(o.type==="cone"){
+    c.fillStyle="#a94b1c";c.beginPath();c.ellipse(0,8,o.size*.48,o.size*.2,0,0,Math.PI*2);c.fill();
+    c.fillStyle="#ff8738";c.beginPath();c.moveTo(0,-o.size*.55);c.lineTo(-o.size*.38,o.size*.35);c.lineTo(o.size*.38,o.size*.35);c.closePath();c.fill();
+    c.fillStyle="#fff0d6";c.fillRect(-o.size*.22,0,o.size*.44,4);
+  } else if(o.type==="boostPad"){
+    c.shadowColor="#00eaff";c.shadowBlur=15;c.strokeStyle="#00eaff";c.lineWidth=9;c.lineCap="round";c.beginPath();c.moveTo(-o.size*.65,0);c.lineTo(o.size*.65,0);c.stroke();c.shadowBlur=0;c.fillStyle="#eaffff";c.font="bold 18px Arial";c.textAlign="center";c.fillText("⚡",0,-o.size*.45);
+  } else if(o.type==="barrier"){
+    c.fillStyle="#28384a";c.fillRect(-o.size*.55,-o.size*.25,o.size*1.1,o.size*.5);
+    c.fillStyle="#f1f3f5";c.fillRect(-o.size*.5,-o.size*.3,o.size,.55*o.size);
+    c.save();c.beginPath();c.rect(-o.size*.5,-o.size*.3,o.size,.55*o.size);c.clip();c.strokeStyle="#e84752";c.lineWidth=7;for(let x=-o.size;x<o.size*2;x+=14){c.beginPath();c.moveTo(x,o.size*.3);c.lineTo(x+o.size*.35,-o.size*.3);c.stroke();}c.restore();
+    c.fillStyle="#172538";c.fillRect(-o.size*.48,o.size*.2,7,9);c.fillRect(o.size*.3,o.size*.2,7,9);
+  } else if(o.type==="crate"){
+    c.fillStyle="#68452d";c.fillRect(-o.size/2,-o.size/2,o.size,o.size);
+    c.fillStyle="#a8784c";c.fillRect(-o.size*.4,-o.size*.4,o.size*.8,o.size*.8);
+    c.strokeStyle="#e0b98b";c.lineWidth=3;c.strokeRect(-o.size*.4,-o.size*.4,o.size*.8,o.size*.8);
+    c.beginPath();c.moveTo(-o.size*.35,-o.size*.35);c.lineTo(o.size*.35,o.size*.35);c.moveTo(o.size*.35,-o.size*.35);c.lineTo(-o.size*.35,o.size*.35);c.stroke();
+  } else if(o.type==="tree"){
+    c.fillStyle="#65452e";c.fillRect(-o.size*.1,0,o.size*.2,o.size*.45);
+    c.fillStyle="#0c573b";c.beginPath();c.arc(0,-o.size*.1,o.size*.48,0,Math.PI*2);c.fill();
+    c.fillStyle="#218b54";c.beginPath();c.arc(-o.size*.13,-o.size*.2,o.size*.29,0,Math.PI*2);c.fill();
+    c.fillStyle="#52b96b";c.beginPath();c.arc(o.size*.14,-o.size*.12,o.size*.2,0,Math.PI*2);c.fill();
+  } else if(o.type==="rock"){
+    c.fillStyle="#566474";c.beginPath();c.moveTo(-o.size*.5,o.size*.25);c.lineTo(-o.size*.36,-o.size*.22);c.lineTo(-o.size*.08,-o.size*.5);c.lineTo(o.size*.38,-o.size*.28);c.lineTo(o.size*.5,o.size*.28);c.closePath();c.fill();
+    c.fillStyle="#aab6c2";c.beginPath();c.moveTo(-o.size*.3,-o.size*.2);c.lineTo(-o.size*.08,-o.size*.5);c.lineTo(o.size*.18,-o.size*.32);c.closePath();c.fill();
+  } else if(o.type==="lamp"){
+    c.strokeStyle="#35465b";c.lineWidth=5;c.beginPath();c.moveTo(0,o.size*.35);c.lineTo(0,-o.size*.42);c.lineTo(o.size*.3,-o.size*.42);c.stroke();
+    c.fillStyle="#fff1a8";c.shadowColor="#ffe44d";c.shadowBlur=12;c.beginPath();c.arc(o.size*.3,-o.size*.42,5,0,Math.PI*2);c.fill();c.shadowBlur=0;
+  }
+  c.restore();
+}
+function eraseEditorAt(point) {
+  let best={kind:null,index:-1,distance:Infinity};
+  editorObjects.forEach((o,i)=>{const d=Math.hypot(point[0]-o.x,point[1]-o.y);if(d<best.distance)best={kind:"object",index:i,distance:d};});
+  editorWallSections.forEach((w,i)=>{const a=editorPoints[w.segment],b=editorPoints[(w.segment+1)%editorPoints.length];if(!a||!b)return;const d=pointSegmentDistance(point[0],point[1],{x:a[0],y:a[1]},{x:b[0],y:b[1]});if(d<best.distance)best={kind:"wall",index:i,distance:d};});
+  editorPoints.forEach((p,i)=>{const d=Math.hypot(point[0]-p[0],point[1]-p[1]);if(d<best.distance)best={kind:"point",index:i,distance:d};});
+  if(best.distance>42){document.getElementById("editorHelp").textContent="Nothing close enough to delete. Tap directly on an item.";return;}
+  if(best.kind==="object")editorObjects.splice(best.index,1);
+  else if(best.kind==="wall")editorWallSections.splice(best.index,1);
+  else {
+    editorPoints.splice(best.index,1);
+    editorWallSections=editorWallSections.filter(w=>w.segment!==best.index).map(w=>({...w,segment:w.segment>best.index?w.segment-1:w.segment}));
+  }
+  document.getElementById("editorHelp").textContent="Deleted "+(best.kind==="object"?"item":best.kind==="wall"?"road wall section":"road point")+".";
+}
+function addEditorPoint(event) {
+  const point=editorCanvasPoint(event),tool=editorTool;
+  if(tool==="road") {if(editorPoints.length<40)editorPoints.push(point);}
+  else if(tool==="roadWall") toggleEditorWall(point);
+  else if(tool==="erase") eraseEditorAt(point);
+  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:tool==="boostPad"?42:22,angle:0});
+  drawEditorPreview();
+}
+function undoEditorPoint(){
+  if(editorTool==="road")editorPoints.pop();
+  else if(editorTool==="roadWall")editorWallSections.pop();
+  else editorObjects.pop();
+  drawEditorPreview();
+}
+function clearEditorPoints(){editorPoints=[];editorObjects=[];editorWallSections=[];editorWallStart=null;drawEditorPreview();}
+function loadEditorExample(){
+  editorPoints=[[500,75],[700,95],[860,220],[865,410],[700,550],[430,570],[180,470],[110,270],[260,110]];
+  editorObjects=[];editorWallSections=[];editorWallStart=null;drawEditorPreview();
+}
+function makeCustomTrackDefinition() {
+  const name=document.getElementById("editorName").value.trim().slice(0,24)||"My Custom Track";
+  const kind=document.getElementById("editorTheme").value;
+  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),editorObjects:editorObjects.map(o=>({...o})),editorWallSections:editorWallSections.map(w=>({...w})),isCustom:true};
+}
+function installRemoteTrack(index,definition) {
+  if(!Number.isInteger(index)||index<9||!definition||!Array.isArray(definition.points)||definition.points.length<6)return;
+  trackDefinitions[index]=definition;
+  populateTrackOptions();
+}
+function saveCustomMap() {
+  if(editorPoints.length<6) {
+    document.getElementById("editorHelp").textContent="Add at least 6 points before saving your map.";
+    return false;
+  }
+  const definition=makeCustomTrackDefinition();
+  if(editorSavedIndex>=9)trackDefinitions[editorSavedIndex]=definition;
+  else {editorSavedIndex=trackDefinitions.length;trackDefinitions.push(definition);}
+  try {localStorage.setItem("neonRacersCustomTrack",JSON.stringify(definition));}
+  catch(error) {document.getElementById("editorHelp").textContent="Map updated for this session, but browser storage is unavailable.";}
+  populateTrackOptions();
+  document.getElementById("trackSelect").value=String(editorSavedIndex);
+  document.getElementById("nextTrackSelect").value=String(editorSavedIndex);
+  document.getElementById("mapInfo").textContent="Custom map saved! Choose Solo Race to test it.";
+  document.getElementById("editorHelp").textContent="Saved! Your custom map is now in the track list.";
+  return true;
+}
+function testCustomMap() {
+  if(!saveCustomMap())return;
+  const index=editorSavedIndex;
+  document.getElementById("mapEditor").style.display="none";
+  document.getElementById("trackSelect").value=String(index);
+  setTrack(index);
+  soloGame();
+}
+document.getElementById("editorCanvas").addEventListener("pointerdown",addEditorPoint);
+document.querySelectorAll(".editorItem").forEach(b=>b.addEventListener("click",()=>selectEditorTool(b.dataset.tool)));
+selectEditorTool("road");
+document.getElementById("editorTheme").addEventListener("change",drawEditorPreview);
+document.getElementById("editorRoadWidth").addEventListener("input",drawEditorPreview);
+
+function populateTrackOptions() {
+  const select=document.getElementById("trackSelect");
+  const chosen=select.value;
+  select.innerHTML="";
+  trackDefinitions.forEach((track,index)=>{
+    const option=document.createElement("option");
+    option.value=String(index);
+    option.textContent=track.name+(track.isCustom?" ★":"");
+    select.appendChild(option);
+  });
+  if([...select.options].some(o=>o.value===chosen))select.value=chosen;
+  populateNextTrackSelect();
+}
+
+function populateNextTrackSelect() {
+  const select=document.getElementById("nextTrackSelect");
+  select.innerHTML="";
+  trackDefinitions.forEach((track,index)=>{
+    const option=document.createElement("option");
+    option.value=String(index);
+    option.textContent=track.name;
+    select.appendChild(option);
+  });
+}
+populateTrackOptions();
+
+document.getElementById("trackSelect").addEventListener(
+  "change",
+  e=>{
+    document.getElementById("mapInfo").textContent=
+      mapDescriptions[Number(e.target.value)]||"Your custom race track.";
+  }
+);
+
