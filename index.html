@@ -2668,31 +2668,78 @@ function drawObstacles() {
   }
 }
 
-function segmentsIntersect(ax,ay,bx,by,cx,cy,dx,dy) {
-  const rx=bx-ax, ry=by-ay, sx=dx-cx, sy=dy-cy;
-  const denominator=rx*sy-ry*sx;
-  if(Math.abs(denominator)<0.00001) return false;
-  const qx=cx-ax, qy=cy-ay;
-  const t=(qx*sy-qy*sx)/denominator, u=(qx*ry-qy*rx)/denominator;
-  return t>=0&&t<=1&&u>=0&&u<=1;
+function closestPointOnRail(px,py,a,b) {
+  const dx=b.x-a.x;
+  const dy=b.y-a.y;
+  const lengthSquared=dx*dx+dy*dy||1;
+  const t=Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/lengthSquared));
+  return {x:a.x+t*dx,y:a.y+t*dy};
 }
 
 function hitCornerRailing(car,oldX,oldY) {
-  const radius=CAR_WIDTH/2+5;
+  // The railing is just outside the road edge, so only the car's half-width
+  // is used here. The previous larger radius made the barrier block the road.
+  const radius=CAR_WIDTH/2;
+  let nearest=null;
+  let nearestDistance=Infinity;
+
   for(const rail of activeTrack.railings||[]) {
-    for(let i=1;i<rail.points.length;i++) {
-      const a=rail.points[i-1], b=rail.points[i];
-      const crossed=segmentsIntersect(oldX,oldY,car.x,car.y,a.x,a.y,b.x,b.y);
-      const nearEnd=pointSegmentDistance(car.x,car.y,a.x,a.y,b.x,b.y)<radius;
-      const nearStart=pointSegmentDistance(oldX,oldY,a.x,a.y,b.x,b.y)<radius;
-      const movingIntoRail=nearEnd<nearStart-0.35;
-      const enteredRail=nearEnd<radius&&nearStart>=radius;
-      if(crossed||enteredRail||movingIntoRail&&nearEnd<radius) {
-        car.x=oldX; car.y=oldY; car.v*=0.30; return true;
+    const points=rail.points;
+    for(let i=1;i<points.length;i++) {
+      const a=points[i-1];
+      const b=points[i];
+      const point=closestPointOnRail(car.x,car.y,a,b);
+      const distance=Math.hypot(car.x-point.x,car.y-point.y);
+      if(distance<nearestDistance) {
+        nearestDistance=distance;
+        nearest={a,b,point,side:rail.side};
       }
     }
   }
-  return false;
+
+  if(!nearest||nearestDistance>=radius) return false;
+
+  // Keep the car on the same side of the railing that it approached from.
+  const oldClosest=closestPointOnRail(oldX,oldY,nearest.a,nearest.b);
+  let nx=oldX-oldClosest.x;
+  let ny=oldY-oldClosest.y;
+  let normalLength=Math.hypot(nx,ny);
+
+  if(normalLength<0.001) {
+    nx=car.x-nearest.point.x;
+    ny=car.y-nearest.point.y;
+    normalLength=Math.hypot(nx,ny);
+  }
+
+  if(normalLength<0.001) {
+    const tx=nearest.b.x-nearest.a.x;
+    const ty=nearest.b.y-nearest.a.y;
+    const tangentLength=Math.hypot(tx,ty)||1;
+    nx=(ty/tangentLength)*(nearest.side||1);
+    ny=(-tx/tangentLength)*(nearest.side||1);
+    normalLength=1;
+  }
+
+  nx/=normalLength;
+  ny/=normalLength;
+
+  // Project the car just outside the barrier instead of restoring the old
+  // position. This prevents repeated collisions from trapping the car.
+  car.x=nearest.point.x+nx*(radius+0.75);
+  car.y=nearest.point.y+ny*(radius+0.75);
+
+  // Remove only the part of the movement direction that points into the rail.
+  // The tangent part remains, allowing the car to slide along the barrier.
+  const intoRail=car.dx*nx+car.dy*ny;
+  if(intoRail<0) {
+    car.dx-=intoRail*nx;
+    car.dy-=intoRail*ny;
+    const directionLength=Math.hypot(car.dx,car.dy)||1;
+    car.dx/=directionLength;
+    car.dy/=directionLength;
+  }
+
+  return true;
 }
 
 function hitObstacle(car) {
