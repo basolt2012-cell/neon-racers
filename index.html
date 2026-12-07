@@ -3346,6 +3346,139 @@ const mapDescriptions=[
   "A futuristic industrial course with tight turns and glowing structures."
 ];
 
+
+let editorPoints=[];
+let editorSavedIndex=-1;
+const editorThemes={
+  forest:{grass:"#123b35",road:"#343b49",border:"#b9dce8",accent:"#00eaff"},
+  desert:{grass:"#96734a",road:"#514b47",border:"#f6d69a",accent:"#ffc46b"},
+  city:{grass:"#263142",road:"#3d4654",border:"#d1d8e0",accent:"#ff4f8b"},
+  snow:{grass:"#8da7a9",road:"#53616b",border:"#eafaff",accent:"#b6f5ff"},
+  harbor:{grass:"#24506b",road:"#344651",border:"#d6e5ec",accent:"#5df2ff"},
+  jungle:{grass:"#102f2d",road:"#35454a",border:"#a4d6a8",accent:"#9cff83"},
+  volcano:{grass:"#39272b",road:"#454047",border:"#ff9b59",accent:"#ff623d"},
+  industrial:{grass:"#343c50",road:"#414956",border:"#c4d2e8",accent:"#bc8cff"}
+};
+
+function openMapEditor() {
+  document.getElementById("multiplayerLobby").style.display="none";
+  document.getElementById("mapEditor").style.display="block";
+  const saved=trackDefinitions.find(t=>t.isCustom);
+  if(saved) {
+    editorPoints=saved.points.map(p=>[p[0],p[1]]);
+    document.getElementById("editorName").value=saved.name;
+    document.getElementById("editorTheme").value=saved.kind;
+    document.getElementById("editorRoadWidth").value=saved.roadWidth;
+    editorSavedIndex=trackDefinitions.indexOf(saved);
+  } else {
+    editorPoints=[];
+    editorSavedIndex=-1;
+  }
+  drawEditorPreview();
+}
+function closeMapEditor(){document.getElementById("mapEditor").style.display="none";}
+
+function drawEditorPreview() {
+  const canvas=document.getElementById("editorCanvas");
+  if(!canvas)return;
+  const c=canvas.getContext("2d");
+  const theme=editorThemes[document.getElementById("editorTheme").value]||editorThemes.forest;
+  const width=Number(document.getElementById("editorRoadWidth").value);
+  c.fillStyle=theme.grass;c.fillRect(0,0,canvas.width,canvas.height);
+  if(editorPoints.length>1) {
+    c.beginPath();c.moveTo(editorPoints[0][0],editorPoints[0][1]);
+    editorPoints.slice(1).forEach(p=>c.lineTo(p[0],p[1]));
+    if(editorPoints.length>=3)c.closePath();
+    c.lineCap="round";c.lineJoin="round";
+    c.strokeStyle="#111923";c.lineWidth=width+15;c.stroke();
+    c.strokeStyle=theme.border;c.lineWidth=width+6;c.stroke();
+    c.strokeStyle=theme.road;c.lineWidth=width;c.stroke();
+    c.strokeStyle=theme.accent;c.lineWidth=2;c.setLineDash([12,12]);c.stroke();c.setLineDash([]);
+  }
+  editorPoints.forEach((p,i)=>{
+    c.beginPath();c.arc(p[0],p[1],i===0?9:6,0,Math.PI*2);
+    c.fillStyle=i===0?"#ffe44d":"#ffffff";c.fill();
+    c.fillStyle="#101b2c";c.font="bold 12px Arial";c.textAlign="center";c.fillText(String(i+1),p[0],p[1]+4);
+  });
+  document.getElementById("editorPointCount").textContent=editorPoints.length+" points";
+}
+function editorCanvasPoint(event) {
+  const canvas=document.getElementById("editorCanvas");
+  const rect=canvas.getBoundingClientRect();
+  return [
+    Math.max(35,Math.min(965,(event.clientX-rect.left)*canvas.width/rect.width)),
+    Math.max(35,Math.min(615,(event.clientY-rect.top)*canvas.height/rect.height))
+  ];
+}
+function addEditorPoint(event) {
+  if(editorPoints.length>=40)return;
+  editorPoints.push(editorCanvasPoint(event));
+  drawEditorPreview();
+}
+function undoEditorPoint(){editorPoints.pop();drawEditorPreview();}
+function clearEditorPoints(){editorPoints=[];drawEditorPreview();}
+function loadEditorExample(){
+  editorPoints=[[500,75],[700,95],[860,220],[865,410],[700,550],[430,570],[180,470],[110,270],[260,110]];
+  drawEditorPreview();
+}
+function makeCustomTrackDefinition() {
+  const name=document.getElementById("editorName").value.trim().slice(0,24)||"My Custom Track";
+  const kind=document.getElementById("editorTheme").value;
+  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),isCustom:true};
+}
+function installRemoteTrack(index,definition) {
+  if(!Number.isInteger(index)||index<9||!definition||!Array.isArray(definition.points)||definition.points.length<6)return;
+  trackDefinitions[index]=definition;
+  populateTrackOptions();
+}
+function saveCustomMap() {
+  if(editorPoints.length<6) {
+    document.getElementById("editorHelp").textContent="Add at least 6 points before saving your map.";
+    return;
+  }
+  const definition=makeCustomTrackDefinition();
+  try {localStorage.setItem("neonRacersCustomTrack",JSON.stringify(definition));}
+  catch(error) {
+    document.getElementById("editorHelp").textContent="This browser could not save the map. Try allowing site storage.";
+    return;
+  }
+  if(editorSavedIndex>=9)trackDefinitions[editorSavedIndex]=definition;
+  else {editorSavedIndex=trackDefinitions.length;trackDefinitions.push(definition);}
+  populateTrackOptions();
+  document.getElementById("trackSelect").value=String(editorSavedIndex);
+  document.getElementById("nextTrackSelect").value=String(editorSavedIndex);
+  document.getElementById("mapInfo").textContent="Custom map saved! Choose Solo Race to test it.";
+  document.getElementById("editorHelp").textContent="Saved! Your custom map is now in the track list.";
+}
+function testCustomMap() {
+  if(editorPoints.length<6) {
+    document.getElementById("editorHelp").textContent="Add at least 6 points before testing your map.";
+    return;
+  }
+  saveCustomMap();
+  if(editorSavedIndex<9)return;
+  document.getElementById("mapEditor").style.display="none";
+  document.getElementById("trackSelect").value=String(editorSavedIndex);
+  soloGame();
+}
+document.getElementById("editorCanvas").addEventListener("pointerdown",addEditorPoint);
+document.getElementById("editorTheme").addEventListener("change",drawEditorPreview);
+document.getElementById("editorRoadWidth").addEventListener("input",drawEditorPreview);
+
+function populateTrackOptions() {
+  const select=document.getElementById("trackSelect");
+  const chosen=select.value;
+  select.innerHTML="";
+  trackDefinitions.forEach((track,index)=>{
+    const option=document.createElement("option");
+    option.value=String(index);
+    option.textContent=track.name+(track.isCustom?" ★":"");
+    select.appendChild(option);
+  });
+  if([...select.options].some(o=>o.value===chosen))select.value=chosen;
+  populateNextTrackSelect();
+}
+
 function populateNextTrackSelect() {
   const select=document.getElementById("nextTrackSelect");
   select.innerHTML="";
@@ -3356,13 +3489,13 @@ function populateNextTrackSelect() {
     select.appendChild(option);
   });
 }
-populateNextTrackSelect();
+populateTrackOptions();
 
 document.getElementById("trackSelect").addEventListener(
   "change",
   e=>{
     document.getElementById("mapInfo").textContent=
-      mapDescriptions[Number(e.target.value)];
+      mapDescriptions[Number(e.target.value)]||"Your custom race track.";
   }
 );
 
