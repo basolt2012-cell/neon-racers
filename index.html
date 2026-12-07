@@ -282,13 +282,15 @@ canvas {
 
   <div id="mapEditor" style="display:none">
     <h2>MAP EDITOR</h2>
-    <p id="editorHelp">Tap or click the canvas to place track points in order. Add at least 6 points to make a loop.</p>
+    <p id="editorHelp">Choose Road to draw your loop, then choose Wall, Obstacle or Decoration and tap the map to place items. Walls use two taps.</p>
     <canvas id="editorCanvas" width="1000" height="650" aria-label="Map editor drawing area"></canvas>
     <div class="editorControls">
       <label>Map name <input id="editorName" maxlength="24" value="My Custom Track"></label>
       <label>Theme <select id="editorTheme"><option value="forest">Forest</option><option value="desert">Desert</option><option value="city">City</option><option value="snow">Snow</option><option value="harbor">Harbor</option><option value="jungle">Jungle</option><option value="volcano">Volcano</option><option value="industrial">Industrial</option></select></label>
       <label>Road width <input id="editorRoadWidth" type="range" min="70" max="180" step="2" value="116"></label>
       <span id="editorPointCount">0 points</span>
+      <label>Tool <select id="editorTool"><option value="road">Road points</option><option value="wall">Wall (2 taps)</option><option value="cone">Cone obstacle</option><option value="barrier">Barrier obstacle</option><option value="crate">Crate obstacle</option><option value="tree">Tree decoration</option><option value="rock">Rock decoration</option><option value="lamp">Lamp decoration</option></select></label>
+      <span id="editorObjectCount">0 placed items</span>
     </div>
     <div class="editorControls">
       <button onclick="undoEditorPoint()">Undo point</button>
@@ -960,7 +962,10 @@ function generateTrack(def,index) {
     obstacles,
     railings,
     shortcuts,
-    decorations:[]
+    decorations:[],
+    placedWalls:(def.editorObjects||[]).filter(o=>o.type==="wall").map(o=>({a:{x:o.x1*WORLD_SCALE,y:o.y1*WORLD_SCALE},b:{x:o.x2*WORLD_SCALE,y:o.y2*WORLD_SCALE}})),
+    placedDecorations:(def.editorObjects||[]).filter(o=>["tree","rock","lamp"].includes(o.type)).map(o=>({...o,x:o.x*WORLD_SCALE,y:o.y*WORLD_SCALE,size:o.size*WORLD_SCALE})),
+    obstacles:[...obstacles,...(def.editorObjects||[]).filter(o=>["cone","barrier","crate"].includes(o.type)).map(o=>({x:o.x*WORLD_SCALE,y:o.y*WORLD_SCALE,angle:o.angle||0,type:o.type,radius:(o.size||22)*WORLD_SCALE*0.48}))]
   };
 
   track.decorations=createTrackDecorations(track);
@@ -2242,7 +2247,7 @@ function updateCar(car,input) {
 
   if(car.obstacleCooldown>0) car.obstacleCooldown--;
 
-  if(!hitCornerRailing(car,oldX,oldY)&&hitObstacle(car)) {
+  if(!hitCornerRailing(car,oldX,oldY)&&!hitPlacedWall(car,oldX,oldY)&&hitObstacle(car)) {
     car.x=oldX;
     car.y=oldY;
   }
@@ -2661,6 +2666,8 @@ function drawTrack() {
   ctx.stroke();
   ctx.setLineDash([]);
 
+  drawPlacedDecorations();
+  drawPlacedWalls();
   drawObstacles();
   drawFinishLine();
   drawBoostPads();
@@ -2760,6 +2767,24 @@ function drawSecretShortcuts() {
   }
 }
 
+function drawPlacedWalls() {
+  ctx.save();ctx.lineCap="round";
+  for(const wall of activeTrack.placedWalls||[]) {
+    ctx.strokeStyle="#111923";ctx.lineWidth=17;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
+    ctx.strokeStyle="#dce6f0";ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
+    ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawPlacedDecorations() {
+  for(const item of activeTrack.placedDecorations||[]) {
+    ctx.save();ctx.translate(item.x,item.y);
+    if(item.type==="tree"){ctx.fillStyle="#68482f";ctx.fillRect(-4,0,8,item.size*.45);ctx.fillStyle="#16865b";ctx.beginPath();ctx.arc(0,-item.size*.12,item.size*.42,0,Math.PI*2);ctx.fill();}
+    else if(item.type==="rock"){ctx.fillStyle="#7d8794";ctx.beginPath();ctx.moveTo(-item.size/2,item.size*.25);ctx.lineTo(-item.size*.3,-item.size*.3);ctx.lineTo(item.size*.18,-item.size/2);ctx.lineTo(item.size/2,item.size*.18);ctx.closePath();ctx.fill();}
+    else {ctx.strokeStyle="#ffe44d";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-item.size);ctx.stroke();ctx.fillStyle="#fff3a1";ctx.beginPath();ctx.arc(0,-item.size,item.size*.2,0,Math.PI*2);ctx.fill();}
+    ctx.restore();
+  }
+}
 function drawObstacles() {
   for(const obstacle of activeTrack.obstacles) {
     ctx.save();
@@ -2863,6 +2888,20 @@ function hitCornerRailing(car,oldX,oldY) {
   return true;
 }
 
+function hitPlacedWall(car,oldX,oldY) {
+  const radius=CAR_WIDTH/2+3;
+  for(const wall of activeTrack.placedWalls||[]) {
+    const point=closestPointOnRail(car.x,car.y,wall.a,wall.b),distance=Math.hypot(car.x-point.x,car.y-point.y);
+    if(distance>=radius)continue;
+    let nx=oldX-point.x,ny=oldY-point.y,len=Math.hypot(nx,ny);
+    if(len<0.001){nx=car.x-point.x;ny=car.y-point.y;len=Math.hypot(nx,ny);}
+    if(len<0.001)continue;
+    nx/=len;ny/=len;car.x=point.x+nx*(radius+1);car.y=point.y+ny*(radius+1);
+    const into=car.dx*nx+car.dy*ny;if(into<0){car.dx-=into*nx;car.dy-=into*ny;}
+    car.v*=0.82;return true;
+  }
+  return false;
+}
 function hitObstacle(car) {
   if(car.obstacleCooldown>0) return false;
   // These objects are hazards on the grass, not on the racing surface.
@@ -3348,6 +3387,8 @@ const mapDescriptions=[
 
 
 let editorPoints=[];
+let editorObjects=[];
+let editorWallStart=null;
 let editorSavedIndex=-1;
 const editorThemes={
   forest:{grass:"#123b35",road:"#343b49",border:"#b9dce8",accent:"#00eaff"},
@@ -3366,12 +3407,14 @@ function openMapEditor() {
   const saved=trackDefinitions.find(t=>t.isCustom);
   if(saved) {
     editorPoints=saved.points.map(p=>[p[0],p[1]]);
+    editorObjects=Array.isArray(saved.editorObjects)?saved.editorObjects.map(o=>({...o})):[];
     document.getElementById("editorName").value=saved.name;
     document.getElementById("editorTheme").value=saved.kind;
     document.getElementById("editorRoadWidth").value=saved.roadWidth;
     editorSavedIndex=trackDefinitions.indexOf(saved);
   } else {
     editorPoints=[];
+    editorObjects=[];
     editorSavedIndex=-1;
   }
   drawEditorPreview();
@@ -3395,12 +3438,15 @@ function drawEditorPreview() {
     c.strokeStyle=theme.road;c.lineWidth=width;c.stroke();
     c.strokeStyle=theme.accent;c.lineWidth=2;c.setLineDash([12,12]);c.stroke();c.setLineDash([]);
   }
+  editorObjects.forEach(o=>drawEditorObject(c,o));
+  if(editorWallStart){c.strokeStyle="#ffe44d";c.lineWidth=5;c.beginPath();c.arc(editorWallStart[0],editorWallStart[1],10,0,Math.PI*2);c.stroke();}
   editorPoints.forEach((p,i)=>{
     c.beginPath();c.arc(p[0],p[1],i===0?9:6,0,Math.PI*2);
     c.fillStyle=i===0?"#ffe44d":"#ffffff";c.fill();
     c.fillStyle="#101b2c";c.font="bold 12px Arial";c.textAlign="center";c.fillText(String(i+1),p[0],p[1]+4);
   });
   document.getElementById("editorPointCount").textContent=editorPoints.length+" points";
+  document.getElementById("editorObjectCount").textContent=editorObjects.length+" placed items";
 }
 function editorCanvasPoint(event) {
   const canvas=document.getElementById("editorCanvas");
@@ -3410,21 +3456,48 @@ function editorCanvasPoint(event) {
     Math.max(35,Math.min(615,(event.clientY-rect.top)*canvas.height/rect.height))
   ];
 }
+function drawEditorObject(c,o) {
+  c.save();c.translate(o.x,o.y);c.rotate(o.angle||0);
+  if(o.type==="wall") {
+    c.strokeStyle="#111923";c.lineWidth=15;c.lineCap="round";c.beginPath();c.moveTo(o.x1-o.x,o.y1-o.y);c.lineTo(o.x2-o.x,o.y2-o.y);c.stroke();
+    c.strokeStyle="#e5edf5";c.lineWidth=8;c.beginPath();c.moveTo(o.x1-o.x,o.y1-o.y);c.lineTo(o.x2-o.x,o.y2-o.y);c.stroke();
+  } else if(["cone","barrier","crate"].includes(o.type)) {
+    c.fillStyle=o.type==="cone"?"#ff8b38":o.type==="barrier"?"#f2f4f7":"#9b704b";
+    c.fillRect(-o.size/2,-o.size/2,o.size,o.size);
+    if(o.type==="barrier"){c.strokeStyle="#ef4b55";c.lineWidth=4;c.beginPath();c.moveTo(-o.size/2,o.size/2);c.lineTo(o.size/2,-o.size/2);c.stroke();}
+  } else {
+    c.fillStyle=o.type==="tree"?"#16865b":o.type==="rock"?"#7d8794":"#ffe44d";
+    c.beginPath();c.arc(0,0,o.size/2,0,Math.PI*2);c.fill();
+    if(o.type==="lamp"){c.strokeStyle="#ffe44d";c.lineWidth=3;c.beginPath();c.moveTo(0,0);c.lineTo(0,-o.size);c.stroke();}
+  }
+  c.restore();
+}
 function addEditorPoint(event) {
-  if(editorPoints.length>=40)return;
-  editorPoints.push(editorCanvasPoint(event));
+  const point=editorCanvasPoint(event),tool=document.getElementById("editorTool").value;
+  if(tool==="road") {if(editorPoints.length<40)editorPoints.push(point);}
+  else if(tool==="wall") {
+    if(!editorWallStart)editorWallStart=point;
+    else {const dx=point[0]-editorWallStart[0],dy=point[1]-editorWallStart[1];
+      if(Math.hypot(dx,dy)>=12)editorObjects.push({type:"wall",x:(point[0]+editorWallStart[0])/2,y:(point[1]+editorWallStart[1])/2,x1:editorWallStart[0],y1:editorWallStart[1],x2:point[0],y2:point[1]});
+      editorWallStart=null;
+    }
+  } else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:22,angle:0});
   drawEditorPreview();
 }
-function undoEditorPoint(){editorPoints.pop();drawEditorPreview();}
-function clearEditorPoints(){editorPoints=[];drawEditorPreview();}
+function undoEditorPoint(){
+  const tool=document.getElementById("editorTool").value;
+  if(tool==="road")editorPoints.pop();else if(editorWallStart)editorWallStart=null;else editorObjects.pop();
+  drawEditorPreview();
+}
+function clearEditorPoints(){editorPoints=[];editorObjects=[];editorWallStart=null;drawEditorPreview();}
 function loadEditorExample(){
   editorPoints=[[500,75],[700,95],[860,220],[865,410],[700,550],[430,570],[180,470],[110,270],[260,110]];
-  drawEditorPreview();
+  editorObjects=[];editorWallStart=null;drawEditorPreview();
 }
 function makeCustomTrackDefinition() {
   const name=document.getElementById("editorName").value.trim().slice(0,24)||"My Custom Track";
   const kind=document.getElementById("editorTheme").value;
-  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),isCustom:true};
+  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),editorObjects:editorObjects.map(o=>({...o})),isCustom:true};
 }
 function installRemoteTrack(index,definition) {
   if(!Number.isInteger(index)||index<9||!definition||!Array.isArray(definition.points)||definition.points.length<6)return;
@@ -3462,6 +3535,7 @@ function testCustomMap() {
   soloGame();
 }
 document.getElementById("editorCanvas").addEventListener("pointerdown",addEditorPoint);
+document.getElementById("editorTool").addEventListener("change",()=>{editorWallStart=null;drawEditorPreview();});
 document.getElementById("editorTheme").addEventListener("change",drawEditorPreview);
 document.getElementById("editorRoadWidth").addEventListener("input",drawEditorPreview);
 
