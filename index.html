@@ -3599,7 +3599,7 @@ function nearestEditorSegment(point){
   let best={index:-1,distance:Infinity};
   for(let i=0;i<editorPoints.length;i++){
     const a=editorPoints[i],b=editorPoints[(i+1)%editorPoints.length];
-    const d=pointSegmentDistance(point[0],point[1],{x:a[0],y:a[1]},{x:b[0],y:b[1]});
+    const d=pointSegmentDistance(point[0],point[1],a[0],a[1],b[0],b[1]);
     if(d<best.distance)best={index:i,distance:d};
   }
   return best;
@@ -3607,7 +3607,7 @@ function nearestEditorSegment(point){
 function toggleEditorWall(point){
   if(editorPoints.length<3){document.getElementById("editorHelp").textContent="Draw at least 3 road points before adding road walls.";return;}
   const hit=nearestEditorSegment(point);
-  if(hit.distance>Number(document.getElementById("editorRoadWidth").value)+35){document.getElementById("editorHelp").textContent="Tap closer to a road section to add its walls.";return;}
+  if(hit.index<0||hit.distance>Number(document.getElementById("editorRoadWidth").value)/2+45){document.getElementById("editorHelp").textContent="Tap closer to a road section to add its walls.";return;}
   const side=document.getElementById("editorWallSide").value;
   const existing=editorWallSections.findIndex(w=>w.segment===hit.index&&w.side===side);
   if(existing>=0)editorWallSections.splice(existing,1);
