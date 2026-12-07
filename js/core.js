@@ -522,7 +522,16 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     if(seed<0.58||distanceToOpenPath(x,y,samples)<roadWidth/2+52)continue;
     rocks.push({x,y,size:12+seed*22,seed});
   }
-  return {name:kind==="snow"?"Crystal Underway":"Ancient Underpass",kind,samples,width:roadWidth,rails,rocks,entryIndex,exitIndex,surfaceEntry,surfaceExit,exitPosition:surfaceSamples[Math.min(count-1,exitIndex+3)]};
+  const checkpointGates=[{
+    ...createGate(samples,Math.floor(samples.length*0.54),"CP3 • UNDERGROUND"),
+    checkpointIndex:2
+  }];
+  return {
+    name:kind==="snow"?"Crystal Underway":"Ancient Underpass",
+    kind,samples,width:roadWidth,rails,rocks,entryIndex,exitIndex,
+    surfaceEntry,surfaceExit,exitPosition:surfaceSamples[Math.min(count-1,exitIndex+3)],
+    checkpointGates
+  };
 }
 
 function distanceToOpenPath(x,y,points) {
