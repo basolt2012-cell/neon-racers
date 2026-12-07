@@ -827,11 +827,19 @@ function getBotInput(car) {
 ====================================================== */
 
 function resetCarAtNearestPoint(car,preferredIndex=null) {
+  const wasUnderground=car.layer==="underground";
   car.layer="surface";car.tunnelProgress=0;car.enterTunnelWasDown=false;
   const samples=activeTrack.samples;
   const count=samples.length;
+  const tunnelReturnIndex=wasUnderground&&activeTrack.underground
+    ?Math.min(count-1,activeTrack.underground.exitIndex+3)
+    :null;
 
-  const index=Number.isInteger(preferredIndex)?((preferredIndex%count)+count)%count:nearestTrackIndex(car.x,car.y);
+  const index=Number.isInteger(preferredIndex)
+    ?((preferredIndex%count)+count)%count
+    :Number.isInteger(tunnelReturnIndex)
+    ?tunnelReturnIndex
+    :nearestTrackIndex(car.x,car.y);
   const p=samples[index];
 
   const before=samples[
