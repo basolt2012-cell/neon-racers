@@ -515,7 +515,7 @@ function backToMenu() {
 
 const defaultControlBindings={
   up:"w",down:"s",left:"a",right:"d",
-  drift:" ",nitro:"shift",reset:"r",enterTunnel:"e"
+  drift:" ",nitro:"shift",reset:"r"
 };
 let controlBindings={...defaultControlBindings};
 try {
@@ -531,7 +531,7 @@ try {
 
 const controlLabels={
   up:"Accelerate",down:"Brake / Reverse",left:"Turn left",right:"Turn right",
-  drift:"Drift",nitro:"Nitro",reset:"Reset car",enterTunnel:"Enter underground"
+  drift:"Drift",nitro:"Nitro",reset:"Reset car"
 };
 let waitingForBinding=null;
 function keyName(key) {
@@ -602,8 +602,7 @@ function getInput(id) {
     return {
       up:down("up"),down:down("down"),left:down("left"),
       right:down("right"),drift:down("drift"),
-      nitro:down("nitro"),reset:down("reset"),
-      enterTunnel:down("enterTunnel")
+      nitro:down("nitro"),reset:down("reset")
     };
   }
   return cars[id]?.input||{};
@@ -617,6 +616,7 @@ function isOnRoad(x,y,layer="surface") {
   if(layer==="underground") {
     return !!activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.samples)<=activeTrack.underground.width/2+5;
   }
+  if(activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.entrancePath)<=activeTrack.underground.entranceWidth/2+7) return true;
   if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+5) return true;
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false) continue;
@@ -838,7 +838,7 @@ function getBotInput(car) {
 
 function resetCarAtNearestPoint(car,preferredIndex=null) {
   const wasUnderground=car.layer==="underground";
-  car.layer="surface";car.tunnelProgress=0;car.enterTunnelWasDown=false;
+  car.layer="surface";car.tunnelProgress=0;
   const samples=activeTrack.samples;
   const count=samples.length;
   const tunnelReturnIndex=wasUnderground&&activeTrack.underground
@@ -1156,34 +1156,48 @@ function updateCar(car,input) {
   let layerChanged=false;
   const tunnel=activeTrack.underground;
 
-  // Press E near the glowing entrance to choose the lower route.
-  if(layerAtStart==="surface"&&tunnel&&input.enterTunnel&&!car.enterTunnelWasDown&&car.nextCheckpoint>=2) {
-    const distance=Math.hypot(car.x-tunnel.surfaceEntry.x,car.y-tunnel.surfaceEntry.y);
-    if(distance<activeTrack.roadWidth/2+42) {
-      car.layer="underground";car.tunnelProgress=1;
-      const p=tunnel.samples[1],next=tunnel.samples[2],len=Math.hypot(next.x-p.x,next.y-p.y)||1;
-      car.x=p.x;car.y=p.y;car.dx=(next.x-p.x)/len;car.dy=(next.y-p.y)/len;
-      car.a=Math.atan2(car.dx,-car.dy);car.v=Math.max(car.v,2.2);
-      layerChanged=true;addBurst(car.x,car.y,activeTrack.accent,18);
+  // The cave is a physical fork. The player turns onto the branch and
+  // automatically descends when reaching its cave mouth.
+  if(layerAtStart==="surface"&&tunnel&&car.nextCheckpoint===2) {
+    const branch=tunnel.entrancePath;
+    const branchIndex=nearestTrackIndex(car.x,car.y,branch);
+    const branchPoint=branch[branchIndex];
+    const branchDistance=Math.hypot(car.x-branchPoint.x,car.y-branchPoint.y);
+    const before=branch[Math.max(0,branch.length-4)],after=branch[branch.length-1];
+    const bx=after.x-before.x,by=after.y-before.y,bl=Math.hypot(bx,by)||1;
+    const heading=car.dx*bx/bl+car.dy*by/bl;
+    if(branchIndex>=branch.length-5&&branchDistance<tunnel.entranceWidth*0.58&&heading>0.18&&car.v>0.8) {
+      car.layer="underground";
+      car.tunnelProgress=0;
+      const first=tunnel.samples[0],next=tunnel.samples[3];
+      const len=Math.hypot(next.x-first.x,next.y-first.y)||1;
+      car.x=first.x;car.y=first.y;
+      car.dx=(next.x-first.x)/len;car.dy=(next.y-first.y)/len;
+      car.a=Math.atan2(car.dx,-car.dy);
+      car.v=Math.max(car.v,2.0);
+      layerChanged=true;
+      addBurst(car.x,car.y,activeTrack.accent,20);
     }
   }
 
-  // Follow the lower course until its far portal returns the car to the surface.
+  // Rejoin the normal map near the end, just before its finish line.
   if(layerAtStart==="underground"&&tunnel&&car.layer==="underground") {
     const index=nearestTrackIndex(car.x,car.y,tunnel.samples);
     car.tunnelProgress=Math.max(car.tunnelProgress||0,index);
     const last=tunnel.samples.length-1,end=tunnel.samples[last];
-    if(car.tunnelProgress>=last-5&&Math.hypot(car.x-end.x,car.y-end.y)<tunnel.width/2+34) {
+    if(car.tunnelProgress>=last-4&&Math.hypot(car.x-end.x,car.y-end.y)<tunnel.width/2+34) {
       const p=tunnel.exitPosition;
       const before=activeTrack.samples[Math.max(0,tunnel.exitIndex+1)];
       const after=activeTrack.samples[Math.min(activeTrack.samples.length-1,tunnel.exitIndex+5)];
       const len=Math.hypot(after.x-before.x,after.y-before.y)||1;
       car.layer="surface";car.tunnelProgress=0;car.x=p.x;car.y=p.y;
-      car.dx=(after.x-before.x)/len;car.dy=(after.y-before.y)/len;car.a=Math.atan2(car.dx,-car.dy);
-      car.v=Math.max(car.v,2.0);layerChanged=true;addBurst(car.x,car.y,activeTrack.accent,18);
+      car.dx=(after.x-before.x)/len;car.dy=(after.y-before.y)/len;
+      car.a=Math.atan2(car.dx,-car.dy);
+      car.v=Math.max(car.v,2.0);
+      layerChanged=true;
+      addBurst(car.x,car.y,activeTrack.accent,20);
     }
   }
-  car.enterTunnelWasDown=!!input.enterTunnel;
 
   // Launch only when the car reaches a ramp travelling along its direction.
   if(car.airTimer<=0&&car.rampCooldown<=0&&car.onRoad&&car.v>2.4) {
