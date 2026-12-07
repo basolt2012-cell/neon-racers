@@ -49,29 +49,21 @@ function drawCornerRailings() {
   if(!rails.length) return;
   ctx.save();
   ctx.lineCap="round";
-  ctx.lineJoin="round";
-
   for(const rail of rails) {
-    if(rail.points.length<2) continue;
-    const path=()=>{
-      ctx.beginPath();
-      ctx.moveTo(rail.points[0].x,rail.points[0].y);
-      for(let i=1;i<rail.points.length;i++) ctx.lineTo(rail.points[i].x,rail.points[i].y);
-    };
-
-    path(); ctx.strokeStyle="#121a27"; ctx.lineWidth=13; ctx.stroke();
-    path(); ctx.strokeStyle="#8fa3b6"; ctx.lineWidth=8; ctx.stroke();
-    path(); ctx.strokeStyle="#d9e3ed"; ctx.lineWidth=4; ctx.stroke();
-    path(); ctx.strokeStyle=activeTrack.accent; ctx.lineWidth=1.5; ctx.globalAlpha=0.8; ctx.stroke(); ctx.globalAlpha=1;
-
-    ctx.fillStyle="#25364a";
-    for(let i=0;i<rail.points.length;i+=12) {
-      const p=rail.points[i]; ctx.beginPath(); ctx.arc(p.x,p.y,3.2,0,Math.PI*2); ctx.fill();
+    for(const segment of rail.segments||[]) {
+      const path=()=>{
+        ctx.beginPath();
+        ctx.moveTo(segment.a.x,segment.a.y);
+        ctx.lineTo(segment.b.x,segment.b.y);
+      };
+      path();ctx.strokeStyle="#121a27";ctx.lineWidth=13;ctx.stroke();
+      path();ctx.strokeStyle="#8fa3b6";ctx.lineWidth=8;ctx.stroke();
+      path();ctx.strokeStyle="#d9e3ed";ctx.lineWidth=4;ctx.stroke();
+      path();ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=1.5;ctx.globalAlpha=0.8;ctx.stroke();ctx.globalAlpha=1;
     }
   }
   ctx.restore();
 }
-
 function drawSecretShortcuts() {
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false||shortcut.points.length<2) continue;
@@ -153,10 +145,8 @@ function hitCornerRailing(car,oldX,oldY) {
   let nearestDistance=Infinity;
 
   for(const rail of activeTrack.railings||[]) {
-    const points=rail.points;
-    for(let i=1;i<points.length;i++) {
-      const a=points[i-1];
-      const b=points[i];
+    for(const segment of rail.segments||[]) {
+      const a=segment.a,b=segment.b;
       const point=closestPointOnRail(car.x,car.y,a,b);
       const distance=Math.hypot(car.x-point.x,car.y-point.y);
       if(distance<nearestDistance) {
