@@ -786,27 +786,32 @@ function normalizeAngle(a) {
 ====================================================== */
 
 function catmullRom(p0,p1,p2,p3,t) {
-  const t2=t*t;
-  const t3=t2*t;
-
-  const x=0.5*(
-    2*p1.x+
-    (-p0.x+p2.x)*t+
-    (2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+
-    (-p0.x+3*p1.x-3*p2.x+p3.x)*t3
-  );
-  const y=0.5*(
-    2*p1.y+
-    (-p0.y+p2.y)*t+
-    (2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+
-    (-p0.y+3*p1.y-3*p2.y+p3.y)*t3
-  );
-  // Keep the spline from overshooting tight control points and forming spikes.
-  const padX=Math.abs(p2.x-p1.x)*0.12+0.5;
-  const padY=Math.abs(p2.y-p1.y)*0.12+0.5;
+  // Centripetal Catmull-Rom spaces control points by distance. Unlike the
+  // uniform spline, it avoids loops and sharp cusps when points are unevenly spaced.
+  const knot=(a,b)=>Math.max(0.001,Math.sqrt(Math.hypot(b.x-a.x,b.y-a.y)));
+  const t0=0;
+  const t1=t0+knot(p0,p1);
+  const t2=t1+knot(p1,p2);
+  const t3=t2+knot(p2,p3);
+  const u=t1+(t2-t1)*t;
+  const mix=(a,b,ta,tb)=>({
+    x:((tb-u)*a.x+(u-ta)*b.x)/(tb-ta),
+    y:((tb-u)*a.y+(u-ta)*b.y)/(tb-ta)
+  });
+  const a1=mix(p0,p1,t0,t1);
+  const a2=mix(p1,p2,t1,t2);
+  const a3=mix(p2,p3,t2,t3);
+  const b1={
+    x:((t2-u)*a1.x+(u-t0)*a2.x)/(t2-t0),
+    y:((t2-u)*a1.y+(u-t0)*a2.y)/(t2-t0)
+  };
+  const b2={
+    x:((t3-u)*a2.x+(u-t1)*a3.x)/(t3-t1),
+    y:((t3-u)*a2.y+(u-t1)*a3.y)/(t3-t1)
+  };
   return {
-    x:Math.max(Math.min(p1.x,p2.x)-padX,Math.min(Math.max(p1.x,p2.x)+padX,x)),
-    y:Math.max(Math.min(p1.y,p2.y)-padY,Math.min(Math.max(p1.y,p2.y)+padY,y))
+    x:((t2-u)*b1.x+(u-t1)*b2.x)/(t2-t1),
+    y:((t2-u)*b1.y+(u-t1)*b2.y)/(t2-t1)
   };
 }
 
