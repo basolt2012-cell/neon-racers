@@ -412,28 +412,96 @@ function createTrackDecorations(track) {
 }
 
 function createCornerRailings(samples,roadWidth) {
-  // Build independent short rail sections parallel to each road segment.
-  // This avoids joining offset curves at corners, where even a bevel can
-  // fold over itself and create the long triangular spikes seen before.
+  // Guardrail offsets can fold back over themselves on tight bends. Build
+  // each side in track order and stop it at the first self-crossing. When
+  // the current side loops back to an earlier section, trim that earlier
+  // section at the crossing and discard the loop that followed it.
   const count=samples.length;
   const offset=(roadWidth/2+12)*WORLD_SCALE;
   const gapSamples=24;
+  const ignoreNearby=12;
+  const overlapDistance=9;
   const rails=[];
 
-  for(const side of [-1,1]) {
+  const closestPoint=(p,a,b)=>{
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const lengthSquared=dx*dx+dy*dy||1;
+    const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/lengthSquared));
+    return {x:a.x+t*dx,y:a.y+t*dy};
+  };
+  const intersection=(a,b,c,d)=>{
+    const rx=b.x-a.x,ry=b.y-a.y;
+    const sx=d.x-c.x,sy=d.y-c.y;
+    const denominator=rx*sy-ry*sx;
+    if(Math.abs(denominator)<1e-8) return null;
+    const qx=c.x-a.x,qy=c.y-a.y;
+    const t=(qx*sy-qy*sx)/denominator;
+    const u=(qx*ry-qy*rx)/denominator;
+    if(t<0||t>1||u<0||u>1) return null;
+    return {x:a.x+t*rx,y:a.y+t*ry};
+  };
+  const nearbyPoint=(a,b,c,d)=>{
+    let best={distance:Infinity,point:null};
+    for(const p of [a,b]) {
+      const q=closestPoint(p,c,d),distance=Math.hypot(p.x-q.x,p.y-q.y);
+      if(distance<best.distance) best={distance,point:q};
+    }
+    for(const p of [c,d]) {
+      const q=closestPoint(p,a,b),distance=Math.hypot(p.x-q.x,p.y-q.y);
+      if(distance<best.distance) best={distance,point:p};
+    }
+    return best;
+  };
+
+  const accepted=[];
+  for(const side of [1,-1]) {
     const segments=[];
-    for(let i=gapSamples;i<count-gapSamples;i++) {
+    let stopped=false;
+    for(let i=gapSamples;i<count-gapSamples&&!stopped;i++) {
       const a=samples[i],b=samples[(i+1)%count];
       const dx=b.x-a.x,dy=b.y-a.y;
       const length=Math.hypot(dx,dy);
       if(length<0.01) continue;
       const nx=-dy/length*side,ny=dx/length*side;
-      segments.push({
+      const candidate={
+        index:i,side,
         a:{x:a.x+nx*offset,y:a.y+ny*offset},
         b:{x:b.x+nx*offset,y:b.y+ny*offset}
-      });
+      };
+
+      let collision=null;
+      const previous=[...accepted,...segments];
+      for(const old of previous) {
+        if(Math.abs(candidate.index-old.index)<=ignoreNearby) continue;
+        const crossing=intersection(candidate.a,candidate.b,old.a,old.b);
+        if(crossing) {
+          collision={old,point:crossing};
+          break;
+        }
+        const near=nearbyPoint(candidate.a,candidate.b,old.a,old.b);
+        if(near.distance<overlapDistance) {
+          collision={old,point:near.point};
+          break;
+        }
+      }
+
+      if(collision) {
+        // If this is the same rail, retain only the first approach to the
+        // crossing. This removes the whole loop, not merely its final link.
+        if(collision.old.side===side) {
+          const oldIndex=segments.findIndex(s=>s.index===collision.old.index);
+          if(oldIndex>=0) {
+            segments.splice(oldIndex+1);
+            segments[oldIndex].b=collision.point;
+          }
+        }
+        stopped=true;
+        continue;
+      }
+      segments.push(candidate);
     }
     rails.push({side,segments});
+    accepted.push(...segments);
   }
   return rails;
 }
