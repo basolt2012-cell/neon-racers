@@ -114,7 +114,7 @@ function drawUndergroundTrack(tunnel) {
     ctx.lineTo(gate.x+gate.nx*half,gate.y+gate.ny*half);
     ctx.stroke();
     ctx.fillStyle="#ffffff";ctx.font="bold 14px Arial";ctx.textAlign="center";
-    ctx.fillText("CP3 • ALT",gate.x-gate.nx*12,gate.y-gate.ny*12-18);
+    ctx.fillText(gate.label||"ALT CHECKPOINT",gate.x-gate.nx*12,gate.y-gate.ny*12-18);
     ctx.restore();
   }
 
@@ -132,16 +132,38 @@ function drawUndergroundTrack(tunnel) {
   ctx.restore();ctx.restore();
 }
 function drawTunnelEntranceMarker() {
-  const tunnel=activeTrack.underground;if(!tunnel)return;
-  const p=tunnel.surfaceEntry,pulse=1+Math.sin(performance.now()/220)*0.12;
-  ctx.save();ctx.translate(p.x,p.y);
-  ctx.strokeStyle=activeTrack.accent;ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=18;ctx.lineWidth=5;
-  ctx.beginPath();ctx.ellipse(0,0,18*pulse,34*pulse,0,0,Math.PI*2);ctx.stroke();
-  ctx.shadowBlur=0;ctx.fillStyle="#ffffff";ctx.font="bold 13px Arial";ctx.textAlign="center";
-  ctx.fillText(keyName(controlBindings.enterTunnel),0,5);
-  ctx.font="bold 12px Arial";ctx.fillText("TUNNEL",0,-43);ctx.restore();
-}
+  const tunnel=activeTrack.underground;
+  if(!tunnel)return;
+  const drawPath=()=>{
+    ctx.beginPath();
+    ctx.moveTo(tunnel.entrancePath[0].x,tunnel.entrancePath[0].y);
+    for(let i=1;i<tunnel.entrancePath.length;i++)ctx.lineTo(tunnel.entrancePath[i].x,tunnel.entrancePath[i].y);
+  };
+  ctx.save();
+  ctx.lineCap="round";ctx.lineJoin="round";
+  drawPath();ctx.strokeStyle="#101722";ctx.lineWidth=tunnel.entranceWidth+18;ctx.stroke();
+  drawPath();ctx.strokeStyle=activeTrack.border;ctx.lineWidth=tunnel.entranceWidth+8;ctx.stroke();
+  drawPath();ctx.strokeStyle=activeTrack.road;ctx.lineWidth=tunnel.entranceWidth;ctx.stroke();
+  drawPath();ctx.strokeStyle=activeTrack.accent;ctx.globalAlpha=0.45;ctx.lineWidth=2;ctx.setLineDash([12,12]);ctx.stroke();ctx.setLineDash([]);
 
+  const mouth=tunnel.entrancePath[tunnel.entrancePath.length-1];
+  const before=tunnel.entrancePath[tunnel.entrancePath.length-4];
+  const angle=Math.atan2(mouth.y-before.y,mouth.x-before.x);
+  ctx.translate(mouth.x,mouth.y);ctx.rotate(angle);
+  ctx.fillStyle="#05080d";ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=5;
+  ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=22;
+  ctx.beginPath();ctx.ellipse(0,0,tunnel.entranceWidth*.44,tunnel.entranceWidth*.62,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.shadowBlur=0;ctx.fillStyle="#ffffff";ctx.font="bold 13px Arial";ctx.textAlign="center";ctx.fillText("CAVE",0,4);
+  ctx.restore();
+
+  const exit=tunnel.exitPosition;
+  const pulse=1+Math.sin(performance.now()/260)*0.08;
+  ctx.save();ctx.translate(exit.x,exit.y);
+  ctx.strokeStyle=activeTrack.accent;ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=17;ctx.lineWidth=4;
+  ctx.beginPath();ctx.ellipse(0,0,17*pulse,27*pulse,0,0,Math.PI*2);ctx.stroke();
+  ctx.shadowBlur=0;ctx.fillStyle="#ffffff";ctx.font="bold 10px Arial";ctx.textAlign="center";ctx.fillText("EXIT",0,-36);
+  ctx.restore();
+}
 function drawSecretShortcuts() {
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false||shortcut.points.length<2) continue;
@@ -736,7 +758,7 @@ function draw() {
       ctx.save();ctx.fillStyle="rgba(5,10,22,0.82)";ctx.fillRect(WIDTH/2-150,45,300,42);
       ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=1.5;ctx.strokeRect(WIDTH/2-150,45,300,42);
       ctx.fillStyle="#ffffff";ctx.font="bold 16px Arial";ctx.textAlign="center";
-      ctx.fillText(keyName(controlBindings.enterTunnel)+"  •  ENTER UNDERGROUND",WIDTH/2,72);ctx.restore();
+      ctx.fillText("TURN OFF THE ROAD INTO THE CAVE",WIDTH/2,72);ctx.restore();
     }
   }
   drawMiniMap();drawFinishMessage();if(paused)drawPauseScreen();
