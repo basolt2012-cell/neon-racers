@@ -940,6 +940,8 @@ function distanceToOpenPath(x,y,points) {
   return best;
 }
 
+function activeTrackRouteOffset(width){return width*1.05;}
+
 function generateTrack(def,index) {
   const points=def.points.map(p=>({
     x:p[0]*WORLD_SCALE,
@@ -1053,6 +1055,23 @@ function generateTrack(def,index) {
   });
   const shortcuts=createSecretShortcuts(samples,def.roadWidth);
 
+  // Optional side routes branch away from the main circuit and rejoin it.
+  const splitRoutes=(def.multiRoute||def.secretTunnel)?[0,1,2].map((routeIndex)=>{
+    const start=Math.floor(samples.length*([0.13,0.43,0.72][routeIndex]));
+    const end=Math.floor(samples.length*([0.25,0.55,0.84][routeIndex]));
+    const points=[];
+    for(let j=0;j<=18;j++){
+      const index=(start+Math.floor((end-start)*j/18)+samples.length)%samples.length;
+      const p=samples[index],before=samples[(index-2+samples.length)%samples.length],after=samples[(index+2)%samples.length];
+      let tx=after.x-before.x,ty=after.y-before.y,len=Math.hypot(tx,ty)||1;tx/=len;ty/=len;
+      const side=routeIndex===1?-1:1;
+      const offset=Math.sin(j/18*Math.PI)*activeTrackRouteOffset(def.roadWidth)*(def.secretTunnel?1.35:0.9);
+      points.push({x:p.x-ty*offset*side,y:p.y+tx*offset*side});
+    }
+    return {points,width:Math.max(58,def.roadWidth*.62),name:def.secretTunnel?"Secret tunnel":"Alternate route",active:true,split:true};
+  }):[];
+  shortcuts.push(...splitRoutes);
+
   const track={
     ...def,
     index,
@@ -1061,9 +1080,13 @@ function generateTrack(def,index) {
     finishGate,
     boostPads,
     coins,
-    obstacles,
+    obstacles:obstacles.map((o,i)=>({...o,moving:!!def.movingHazards&&i%3===0,homeX:o.x,homeY:o.y,movePhase:i*1.7,moveRange:40+i%2*22})),
     railings,
     shortcuts,
+    dynamicRouteTimer:0,
+    dynamicRouteIndex:0,
+    hazardTick:0,
+    bridgePhase:0,
     decorations:[],
     placedWalls:[...placedWalls.flatMap(w=>w.points.slice(1).map((p,i)=>({a:w.points[i],b:p}))),...(def.editorObjects||[]).filter(o=>o.type==="wall").map(o=>({a:{x:o.x1*WORLD_SCALE,y:o.y1*WORLD_SCALE},b:{x:o.x2*WORLD_SCALE,y:o.y2*WORLD_SCALE}}))],
     placedDecorations:(def.editorObjects||[]).filter(o=>["tree","rock","lamp"].includes(o.type)).map(o=>({...o,x:o.x*WORLD_SCALE,y:o.y*WORLD_SCALE,size:o.size*WORLD_SCALE})),
@@ -1900,6 +1923,7 @@ function getInput(id) {
 function isOnRoad(x,y) {
   if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+5) return true;
   for(const shortcut of activeTrack.shortcuts||[]) {
+    if(shortcut.active===false) continue;
     if(distanceToOpenPath(x,y,shortcut.points)<=shortcut.width/2+5) return true;
   }
   return false;
@@ -2376,9 +2400,7 @@ function updateCar(car,input) {
 
   // Keep the original low drift grip.
   // Steering and drift grip stay exactly the same on road and grass.
-  const grip=drifting
-    ?DRIFT_GRIP
-    :NORMAL_GRIP;
+  const grip=(drifting?DRIFT_GRIP:NORMAL_GRIP)*(activeTrack.lowGravity?0.48:1);
 
   car.dx+=(targetX-car.dx)*grip;
   car.dy+=(targetY-car.dy)*grip;
@@ -2388,6 +2410,17 @@ function updateCar(car,input) {
 
   car.dx/=vectorLength;
   car.dy/=vectorLength;
+
+  // Magnetic sections gently tug the car sideways; low-gravity tracks feel floatier.
+  if(activeTrack.magnetic&&car.onRoad){
+    const idx=nearestTrackIndex(car.x,car.y),samples=activeTrack.samples;
+    const before=samples[(idx-2+samples.length)%samples.length],after=samples[(idx+2)%samples.length];
+    const len=Math.hypot(after.x-before.x,after.y-before.y)||1;
+    const polarity=Math.sin((idx/samples.length)*Math.PI*6)>=0?1:-1;
+    car.dx+=-(after.y-before.y)/len*0.095*polarity;
+    car.dy+=(after.x-before.x)/len*0.095*polarity;
+    const dl=Math.hypot(car.dx,car.dy)||1;car.dx/=dl;car.dy/=dl;
+  }
 
   // Movement: nitro does not multiply speed.
   car.x+=car.dx*car.v;
@@ -2643,6 +2676,24 @@ function interpolateRemoteCars() {
 
 function update() {
   if(!raceStarted) return;
+  activeTrack.hazardTick=(activeTrack.hazardTick||0)+1;
+  activeTrack.bridgePhase=(activeTrack.bridgePhase||0)+0.04;
+  for(const obstacle of activeTrack.obstacles||[]){
+    if(obstacle.moving){
+      const t=activeTrack.hazardTick/42+obstacle.movePhase;
+      obstacle.x=obstacle.homeX+Math.cos(t)*obstacle.moveRange;
+      obstacle.y=obstacle.homeY+Math.sin(t*0.72)*obstacle.moveRange*0.35;
+    }
+  }
+  if(activeTrack.dynamicRouteTimer===undefined) activeTrack.dynamicRouteTimer=0;
+  activeTrack.dynamicRouteTimer++;
+  if(activeTrack.dynamicRouteTimer%720===0){
+    const routes=(activeTrack.shortcuts||[]).filter(route=>route.split);
+    if(routes.length>1){
+      activeTrack.dynamicRouteIndex=(activeTrack.dynamicRouteIndex+1)%routes.length;
+      routes.forEach((route,i)=>route.active=i===activeTrack.dynamicRouteIndex);
+    }
+  }
   if(hostMode||soloMode) {
     for(const id in cars) {
       const car=cars[id];
@@ -2903,7 +2954,7 @@ function drawCornerRailings() {
 
 function drawSecretShortcuts() {
   for(const shortcut of activeTrack.shortcuts||[]) {
-    if(shortcut.points.length<2) continue;
+    if(shortcut.active===false||shortcut.points.length<2) continue;
     const path=()=>{
       ctx.beginPath();
       ctx.moveTo(shortcut.points[0].x,shortcut.points[0].y);
@@ -3057,8 +3108,8 @@ function hitPlacedWall(car,oldX,oldY) {
 function hitObstacle(car) {
   if(car.obstacleCooldown>0) return false;
   // These objects are hazards on the grass, not on the racing surface.
-  if(isOnRoad(car.x,car.y)) return false;
   for(const obstacle of activeTrack.obstacles) {
+    if(isOnRoad(car.x,car.y)&&!obstacle.moving) continue;
     if(Math.hypot(car.x-obstacle.x,car.y-obstacle.y)<obstacle.radius+5) {
       car.obstacleCooldown=18;
       car.v*=-0.16;
@@ -3123,6 +3174,12 @@ function drawBoostPads() {
 
     ctx.save();
 
+    if(activeTrack.boostRings){
+      ctx.strokeStyle=activeTrack.accent;ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=18;ctx.lineWidth=7;
+      ctx.beginPath();ctx.ellipse(pad.x,pad.y,20,half*.82,0,0,Math.PI*2);ctx.stroke();
+      ctx.strokeStyle="#ffffff";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(pad.x,pad.y,13,half*.66,0,0,Math.PI*2);ctx.stroke();
+      ctx.restore();continue;
+    }
     ctx.strokeStyle=activeTrack.accent;
     ctx.shadowColor=activeTrack.accent;
     ctx.shadowBlur=14;
