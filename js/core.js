@@ -523,8 +523,8 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
       y:start.y+startFrame.ny*side*roadWidth*0.22
     };
     const p3={
-      x:end.x+endFrame.nx*side*roadWidth*2.55,
-      y:end.y+endFrame.ny*side*roadWidth*2.55
+      x:end.x+endFrame.nx*side*roadWidth*3.5,
+      y:end.y+endFrame.ny*side*roadWidth*3.5
     };
     const chord=Math.hypot(p3.x-p0.x,p3.y-p0.y);
     const c1={x:p0.x+startFrame.tx*chord*0.46,y:p0.y+startFrame.ty*chord*0.46};
