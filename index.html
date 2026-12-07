@@ -1120,7 +1120,8 @@ function makeCar(id,slot,color,isBot=false) {
   const samples=activeTrack.samples;
   const count=samples.length;
 
-  const index=(3+slot*4)%count;
+  // Every racer starts at the exact same start-line point.
+  const index=3;
   const p=samples[index];
 
   const before=samples[
@@ -1142,8 +1143,8 @@ function makeCar(id,slot,color,isBot=false) {
   const nx=-ty;
   const ny=tx;
 
-  const lanes=[-19,19,-19,19];
-  const lane=lanes[slot%4];
+  // Racers may overlap at the start; car-to-car collisions are disabled.
+  const lane=0;
 
   const x=p.x+nx*lane;
   const y=p.y+ny*lane;
@@ -2218,6 +2219,12 @@ function updateCar(car,input) {
     }
   }
 
+  // Grass has strong drag and a much lower maximum speed.
+  if(!car.onRoad) {
+    car.v*=0.965;
+    car.v=Math.min(car.v,3.0);
+  }
+
   car.v=Math.max(-2.2,car.v);
 
   // Check whether Space is held.
@@ -2541,7 +2548,7 @@ function update() {
       updateCar(car,input);
     }
 
-    resolveCarCollisions();
+    // Cars intentionally pass through one another.
     updatePickups();
 
   } else if(myConnection&&myConnection.open) {
