@@ -412,46 +412,31 @@ function createTrackDecorations(track) {
 }
 
 function createCornerRailings(samples,roadWidth) {
+  // Build independent short rail sections parallel to each road segment.
+  // This avoids joining offset curves at corners, where even a bevel can
+  // fold over itself and create the long triangular spikes seen before.
   const count=samples.length;
-  const offset=roadWidth/2+8;
-  const startGap=24;
-  const endGap=24;
+  const offset=(roadWidth/2+12)*WORLD_SCALE;
+  const gapSamples=24;
   const rails=[];
 
-  // Build each offset side from the normals of the individual road segments.
-  // At every vertex, add both offset endpoints. The short connection between
-  // them is a bevel join, so no long miter can shoot across a tight corner.
   for(const side of [-1,1]) {
-    const points=[];
-    for(let i=startGap;i<count-endGap;i++) {
-      const p=samples[i];
-      const prev=samples[(i-1+count)%count];
-      const next=samples[(i+1)%count];
-
-      let inX=p.x-prev.x,inY=p.y-prev.y;
-      let outX=next.x-p.x,outY=next.y-p.y;
-      const inLength=Math.hypot(inX,inY)||1;
-      const outLength=Math.hypot(outX,outY)||1;
-      inX/=inLength;inY/=inLength;
-      outX/=outLength;outY/=outLength;
-
-      // Incoming segment's offset endpoint.
-      points.push({
-        x:p.x-inY*side*offset,
-        y:p.y+inX*side*offset
-      });
-      // Outgoing segment's offset start; the line between these two
-      // points is a bevelled corner rather than an unstable miter.
-      points.push({
-        x:p.x-outY*side*offset,
-        y:p.y+outX*side*offset
+    const segments=[];
+    for(let i=gapSamples;i<count-gapSamples;i++) {
+      const a=samples[i],b=samples[(i+1)%count];
+      const dx=b.x-a.x,dy=b.y-a.y;
+      const length=Math.hypot(dx,dy);
+      if(length<0.01) continue;
+      const nx=-dy/length*side,ny=dx/length*side;
+      segments.push({
+        a:{x:a.x+nx*offset,y:a.y+ny*offset},
+        b:{x:b.x+nx*offset,y:b.y+ny*offset}
       });
     }
-    rails.push({side,points});
+    rails.push({side,segments});
   }
   return rails;
 }
-
 function createSecretShortcuts(samples,roadWidth) {
   const count=samples.length, shortcuts=[];
   for(const [fromF,toF] of [[0.14,0.28],[0.42,0.56],[0.70,0.84]]) {
