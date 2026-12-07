@@ -115,6 +115,9 @@ canvas {
   margin:8px;
 }
 
+#preRacePanel { max-width:620px; margin:10px auto; padding:12px; background:#101b2c; border:1px solid #00eaff; border-radius:10px; }
+#preRaceStatus { color:#d5e0ed; margin:4px; }
+#countdownDisplay { color:#ffe44d; font-size:clamp(54px,12vw,110px); font-weight:bold; text-shadow:0 0 24px #ffe44d; }
 #roomCode {
   color:#ffe44d;
   font-weight:bold;
@@ -315,6 +318,12 @@ canvas {
 
   <div id="roomCode" aria-live="polite"></div>
 
+  <div id="preRacePanel" style="display:none">
+    <h2 id="preRaceTitle">WAITING TO START</h2>
+    <p id="preRaceStatus">Waiting for the host to start the race.</p>
+    <button id="startRaceButton" onclick="hostStartRace()" style="display:none">Start Race</button>
+  </div>
+
   <div id="canvasWrap">
     <canvas id="game" width="1000" height="650"></canvas>
   </div>
@@ -443,6 +452,9 @@ let activeTrack=null;
 
 let paused=false;
 let gameRunning=false;
+let raceStarted=false;
+let countdownActive=false;
+let countdownUntil=0;
 
 let lastBroadcast=0;
 let lastInputSend=0;
@@ -726,41 +738,25 @@ function createTrackDecorations(track) {
 
 function createCornerRailings(samples,roadWidth) {
   const count=samples.length;
-  const curved=new Array(count).fill(false);
-  const expanded=new Array(count).fill(false);
+  const offset=roadWidth/2+8;
+  const startGap=24;
+  const endGap=24;
+  const rails=[];
 
-  for(let i=0;i<count;i++) {
-    const before=samples[(i-9+count)%count], p=samples[i], after=samples[(i+9)%count];
-    const ax=p.x-before.x, ay=p.y-before.y;
-    const bx=after.x-p.x, by=after.y-p.y;
-    const al=Math.hypot(ax,ay)||1, bl=Math.hypot(bx,by)||1;
-    const bend=Math.abs(Math.atan2((ax*by-ay*bx)/(al*bl),(ax*bx+ay*by)/(al*bl)));
-    curved[i]=bend>0.17;
-  }
-
-  for(let i=0;i<count;i++) if(curved[i]) {
-    for(let d=-5;d<=5;d++) expanded[(i+d+count)%count]=true;
-  }
-
-  const gap=expanded.findIndex(v=>!v);
-  if(gap<0) return [];
-  const runs=[];
-  let run=[];
-  for(let step=1;step<=count;step++) {
-    const index=(gap+step)%count;
-    if(expanded[index]) run.push(index);
-    else { if(run.length>=5) runs.push(run); run=[]; }
-  }
-  if(run.length>=5) runs.push(run);
-
-  const rails=[], offset=roadWidth/2+7;
-  for(const indices of runs) for(const side of [-1,1]) {
-    const points=indices.map(index=>{
-      const prev=samples[(index-1+count)%count], next=samples[(index+1)%count], p=samples[index];
-      let tx=next.x-prev.x, ty=next.y-prev.y;
-      const len=Math.hypot(tx,ty)||1; tx/=len; ty/=len;
-      return {x:p.x-ty*side*offset,y:p.y+tx*side*offset};
-    });
+  // Leave the start/finish and grid area open; rails run along the rest of each edge.
+  for(const side of [-1,1]) {
+    const points=[];
+    for(let i=startGap;i<count-endGap;i++) {
+      const prev=samples[(i-1+count)%count];
+      const next=samples[(i+1)%count];
+      const p=samples[i];
+      let tx=next.x-prev.x;
+      let ty=next.y-prev.y;
+      const len=Math.hypot(tx,ty)||1;
+      tx/=len;
+      ty/=len;
+      points.push({x:p.x-ty*side*offset,y:p.y+tx*side*offset});
+    }
     rails.push({side,points});
   }
   return rails;
@@ -911,9 +907,8 @@ function generateTrack(def,index) {
     };
   }).filter(Boolean);
 
-  // Generated corner railings caused invisible/overlapping collision zones on some maps.
-  // Keep the tracks open and use the road edge without extra barrier geometry.
-  const railings=[];
+  // Low-profile guardrails follow both road edges, with a clear opening at the start line.
+  const railings=createCornerRailings(samples,def.roadWidth);
   const shortcuts=createSecretShortcuts(samples,def.roadWidth);
 
   const track={
@@ -1373,17 +1368,24 @@ function hostGame() {
           cars[id]=makeCar(id,slot,COLORS[slot%COLORS.length]);
         }
 
+        updatePreRacePanel();
         conn.send({
           type:"welcome",
           id,
           track:selectedTrack,
-          roomCode:currentRoomCode
+          roomCode:currentRoomCode,
+          raceStarted
         });
+        if(raceStarted) conn.send({type:"raceAlreadyStarted"});
         return;
       }
 
       if(data.type==="input"&&cars[data.id]) {
         cars[data.id].input=data.input;
+      }
+
+      if(data.type==="raceStarting") {
+        beginRaceCountdown();
       }
     });
 
@@ -1391,6 +1393,7 @@ function hostGame() {
       if(joined) {
         delete cars[conn.peer];
         delete connections[conn.peer];
+        updatePreRacePanel();
       }
     });
   });
@@ -1435,11 +1438,25 @@ function joinGame(codeOverride) {
         closeMultiplayerLobby();
         startGame();
         setStatus("Connected!");
+        if(data.raceStarted) {
+          raceStarted=true;
+          document.getElementById("preRacePanel").style.display="none";
+        }
       }
 
       if(data.type==="roomFull") {
         setStatus("That room is full (maximum 6 players).");
         myConnection.close();
+      }
+
+      if(data.type==="raceStarting") {
+        beginRaceCountdown();
+      }
+
+      if(data.type==="raceAlreadyStarted") {
+        raceStarted=true;
+        countdownActive=false;
+        document.getElementById("preRacePanel").style.display="none";
       }
 
       if(data.type==="trackChange") {
@@ -1487,6 +1504,7 @@ function soloGame() {
   addSoloBots();
 
   startGame();
+  beginRaceCountdown();
 }
 
 /* ======================================================
@@ -1496,11 +1514,59 @@ function soloGame() {
 function startGame() {
   document.getElementById("menu").style.display="none";
   document.getElementById("gameArea").style.display="block";
-
+  document.getElementById("preRacePanel").style.display="block";
+  document.getElementById("startRaceButton").style.display=hostMode?"inline-block":"none";
+  document.getElementById("preRaceTitle").textContent=hostMode?"RACE LOBBY":"WAITING FOR HOST";
   paused=false;
+  raceStarted=false;
+  countdownActive=false;
   gameRunning=true;
-
+  updatePreRacePanel();
   requestAnimationFrame(gameLoop);
+}
+
+function updatePreRacePanel() {
+  const panel=document.getElementById("preRacePanel");
+  if(!panel||!gameRunning||raceStarted) return;
+  const players=Object.keys(cars).length;
+  const status=document.getElementById("preRaceStatus");
+  if(hostMode) {
+    status.textContent=players+" player"+(players===1?"":"s")+" joined. Wait for everyone, then click Start Race.";
+    document.getElementById("startRaceButton").disabled=countdownActive;
+  } else if(soloMode) {
+    status.textContent="Get ready! The race starts in 5 seconds.";
+  } else {
+    status.textContent=countdownActive?"Race starting soon...":"Waiting for the host to start. Players in room: "+players+".";
+  }
+}
+
+function beginRaceCountdown() {
+  if(countdownActive||raceStarted) return;
+  countdownActive=true;
+  countdownUntil=performance.now()+5000;
+  document.getElementById("preRaceTitle").textContent="GET READY!";
+  document.getElementById("preRaceStatus").textContent="Race starts in 5 seconds...";
+}
+
+function hostStartRace() {
+  if(!hostMode||!gameRunning||raceStarted||countdownActive) return;
+  for(const id in connections) {
+    if(connections[id]?.open) connections[id].send({type:"raceStarting"});
+  }
+  beginRaceCountdown();
+}
+
+function finishRaceCountdown() {
+  if(raceStarted) return;
+  raceStarted=true;
+  countdownActive=false;
+  const startedAt=performance.now();
+  for(const id in cars) {
+    cars[id].raceStartTime=startedAt;
+    cars[id].lapStartTime=startedAt;
+  }
+  document.getElementById("preRacePanel").style.display="none";
+  document.getElementById("startRaceButton").disabled=false;
 }
 
 function togglePause() {
@@ -1562,6 +1628,9 @@ function backToMenu() {
   document.getElementById("menu").style.display="block";
   document.getElementById("multiplayerLobby").style.display="none";
   document.getElementById("roomCode").textContent="";
+  document.getElementById("preRacePanel").style.display="none";
+  raceStarted=false;
+  countdownActive=false;
 
   setStatus("Ready to race!");
 }
@@ -2368,6 +2437,7 @@ function interpolateRemoteCars() {
 }
 
 function update() {
+  if(!raceStarted) return;
   if(hostMode||soloMode) {
     for(const id in cars) {
       const car=cars[id];
@@ -3138,7 +3208,8 @@ function draw() {
 function gameLoop() {
   if(!gameRunning) return;
 
-  if(!paused) {
+  if(countdownActive&&performance.now()>=countdownUntil) finishRaceCountdown();
+  if(!paused&&raceStarted) {
     update();
   }
 
