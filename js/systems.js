@@ -955,6 +955,15 @@ function updateCar(car,input) {
     return;
   }
 
+  if(car.rampCooldown>0) car.rampCooldown--;
+  if(car.enemyCooldown>0) car.enemyCooldown--;
+  if(car.airTimer>0) {
+    car.airTimer--;
+    car.airHeight=Math.sin((1-car.airTimer/42)*Math.PI)*28;
+  } else {
+    car.airHeight=0;
+  }
+
   if(input.reset&&!car.resetWasDown) {
     resetCarAtNearestPoint(car);
   }
@@ -965,7 +974,7 @@ function updateCar(car,input) {
   const oldY=car.y;
 
   const wasOnRoad=car.onRoad;
-  car.onRoad=checkCarRoad(car);
+  car.onRoad=car.airTimer>0?true:checkCarRoad(car);
 
   if(wasOnRoad&&!car.onRoad) {
     car.grassPenaltyTimer=150;
@@ -1121,14 +1130,30 @@ function updateCar(car,input) {
   car.x=Math.max(12,Math.min(WORLD_WIDTH-12,car.x));
   car.y=Math.max(12,Math.min(WORLD_HEIGHT-12,car.y));
 
-  if(car.obstacleCooldown>0) car.obstacleCooldown--;
+  // Launch only when the car reaches a ramp travelling along its direction.
+  if(car.airTimer<=0&&car.rampCooldown<=0&&car.onRoad&&car.v>2.4) {
+    for(const ramp of activeTrack.ramps||[]) {
+      const distance=Math.hypot(car.x-ramp.x,car.y-ramp.y);
+      const alignment=car.dx*ramp.tx+car.dy*ramp.ty;
+      if(ramp.active!==false&&distance<25&&alignment>0.35) {
+        car.airTimer=42;
+        car.airHeight=0;
+        car.rampCooldown=170;
+        car.v=Math.min(NORMAL_TOP_SPEED+1.0,car.v+0.8);
+        addBurst(car.x,car.y,activeTrack.accent,10);
+        break;
+      }
+    }
+  }
 
-  if(!hitCornerRailing(car,oldX,oldY)&&!hitPlacedWall(car,oldX,oldY)&&hitObstacle(car)) {
+  if(car.obstacleCooldown>0) car.obstacleCooldown--;
+  const airborne=car.airTimer>0;
+  if(!airborne&&!hitCornerRailing(car,oldX,oldY)&&!hitPlacedWall(car,oldX,oldY)&&(hitObstacle(car)||hitTrackEnemy(car))) {
     car.x=oldX;
     car.y=oldY;
   }
 
-  car.onRoad=checkCarRoad(car);
+  car.onRoad=airborne?true:checkCarRoad(car);
 
   updateRaceGates(
     car,
@@ -1377,6 +1402,12 @@ function update() {
       obstacle.y=obstacle.homeY+Math.sin(t*0.72)*obstacle.moveRange*0.35;
     }
   }
+  for(const enemy of activeTrack.enemies||[]) {
+    const t=activeTrack.hazardTick/48+enemy.phase;
+    const drift=Math.sin(t)*enemy.range;
+    enemy.x=enemy.homeX+enemy.nx*drift;
+    enemy.y=enemy.homeY+enemy.ny*drift;
+  }
   if(activeTrack.dynamicRouteTimer===undefined) activeTrack.dynamicRouteTimer=0;
   activeTrack.dynamicRouteTimer++;
   if(activeTrack.dynamicRouteTimer%720===0){
@@ -1423,6 +1454,7 @@ function update() {
           lastLapTime:car.lastLapTime,bestLapTime:car.bestLapTime,
           totalTime:car.totalTime,finished:car.finished,finishedAt:car.finishedAt,
           nitroTimer:car.nitroTimer,nitroCooldown:car.nitroCooldown,
+           airTimer:car.airTimer,airHeight:car.airHeight,
           raceStartTime:car.raceStartTime
         };
       }
@@ -1563,6 +1595,8 @@ function drawTrack() {
   drawPlacedDecorations();
   drawPlacedWalls();
   drawObstacles();
+  drawRamps();
+  drawTrackEnemies();
   drawFinishLine();
   drawBoostPads();
   drawCoins();
