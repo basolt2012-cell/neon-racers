@@ -1156,17 +1156,16 @@ function updateCar(car,input) {
   let layerChanged=false;
   const tunnel=activeTrack.underground;
 
-  // The cave is a physical fork. The player turns onto the branch and
-  // automatically descends when reaching its cave mouth.
+  // Follow the Y branch to its cave mouth. Entry is automatic: no button
+  // is needed, and a small amount of steering/drift angle is tolerated.
   if(layerAtStart==="surface"&&tunnel&&car.nextCheckpoint===2) {
     const branch=tunnel.entrancePath;
     const branchIndex=nearestTrackIndex(car.x,car.y,branch);
-    const branchPoint=branch[branchIndex];
-    const branchDistance=Math.hypot(car.x-branchPoint.x,car.y-branchPoint.y);
-    const before=branch[Math.max(0,branch.length-4)],after=branch[branch.length-1];
-    const bx=after.x-before.x,by=after.y-before.y,bl=Math.hypot(bx,by)||1;
-    const heading=car.dx*bx/bl+car.dy*by/bl;
-    if(branchIndex>=branch.length-5&&branchDistance<tunnel.entranceWidth*0.58&&heading>0.18&&car.v>0.8) {
+    const branchDistance=distanceToOpenPath(car.x,car.y,branch);
+    const tangent=tunnel.entranceTangent;
+    const heading=car.dx*tangent.x+car.dy*tangent.y;
+    const closeToMouth=branchIndex>=branch.length-12;
+    if(closeToMouth&&branchDistance<tunnel.entranceWidth*0.92&&heading>-0.08&&car.v>0.45) {
       car.layer="underground";
       car.tunnelProgress=0;
       const first=tunnel.samples[0],next=tunnel.samples[3];
