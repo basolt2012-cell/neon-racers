@@ -170,6 +170,30 @@ canvas {
   flex-wrap:wrap;
   padding:4px;
 }
+#fullscreenButton {
+  font-weight:800;
+  border:2px solid #00eaff;
+  background:#12334a;
+  min-width:150px;
+}
+#controlSettings {
+  max-width:440px;
+  margin:8px auto;
+  padding:10px;
+  border:1px solid #25465e;
+  border-radius:8px;
+  background:#101b2c;
+  display:grid;
+  gap:6px;
+}
+.bindingGrid {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:2px 12px;
+}
+.bindingGrid button { min-width:105px; margin:2px; padding:7px 10px; }
+#gameArea:fullscreen #controlSettings { display:none; }
 
 #gameArea:fullscreen {
   position:fixed;
@@ -408,13 +432,28 @@ canvas {
     SPACE Drift · SHIFT Nitro · P Pause · R Reset
   </p>
 
+  <div id="controlSettings">
+    <strong>CONTROL SETTINGS</strong>
+    <span class="small">Choose Change, then press the key you want to use.</span>
+    <div class="bindingGrid">
+      <span>Accelerate</span><button type="button" data-bind="up">Change</button>
+      <span>Brake / Reverse</span><button type="button" data-bind="down">Change</button>
+      <span>Turn left</span><button type="button" data-bind="left">Change</button>
+      <span>Turn right</span><button type="button" data-bind="right">Change</button>
+      <span>Drift</span><button type="button" data-bind="drift">Change</button>
+      <span>Nitro</span><button type="button" data-bind="nitro">Change</button>
+      <span>Reset car</span><button type="button" data-bind="reset">Change</button>
+    </div>
+    <span id="bindingStatus" class="small" aria-live="polite">Default controls: WASD / arrows, Space, Shift, R.</span>
+  </div>
+
   <div id="mobileControls">
-    <button data-key="arrowleft">LEFT</button>
-    <button data-key="arrowup">GAS</button>
-    <button data-key="arrowdown">BRAKE</button>
-    <button data-key="arrowright">RIGHT</button>
-    <button data-key=" ">DRIFT</button>
-    <button data-key="shift">NITRO</button>
+    <button data-action="left">LEFT</button>
+    <button data-action="up">GAS</button>
+    <button data-action="down">BRAKE</button>
+    <button data-action="right">RIGHT</button>
+    <button data-action="drift">DRIFT</button>
+    <button data-action="nitro">NITRO</button>
   </div>
 
   <div id="gameActions">
@@ -1730,61 +1769,97 @@ function backToMenu() {
    9. CONTROLS
 ====================================================== */
 
+const defaultControlBindings={
+  up:"w",down:"s",left:"a",right:"d",
+  drift:" ",nitro:"shift",reset:"r"
+};
+let controlBindings={...defaultControlBindings};
+try {
+  const savedBindings=JSON.parse(localStorage.getItem("neonRacersControls")||"null");
+  if(savedBindings) {
+    for(const action of Object.keys(defaultControlBindings)) {
+      if(typeof savedBindings[action]==="string"&&savedBindings[action]) {
+        controlBindings[action]=savedBindings[action];
+      }
+    }
+  }
+} catch(error) {}
+
+const controlLabels={
+  up:"Accelerate",down:"Brake / Reverse",left:"Turn left",right:"Turn right",
+  drift:"Drift",nitro:"Nitro",reset:"Reset car"
+};
+let waitingForBinding=null;
+function keyName(key) {
+  const k=String(key).toLowerCase();
+  if(k===" ") return "Space";
+  if(k==="arrowup") return "↑";
+  if(k==="arrowdown") return "↓";
+  if(k==="arrowleft") return "←";
+  if(k==="arrowright") return "→";
+  return k.length===1?k.toUpperCase():k.replace("shift","Shift").replace("control","Ctrl").replace("alt","Alt");
+}
+function refreshBindingButtons() {
+  document.querySelectorAll("[data-bind]").forEach(button=>{
+    const action=button.dataset.bind;
+    button.textContent=waitingForBinding===action
+      ?"Press a key…":keyName(controlBindings[action]);
+  });
+}
+document.querySelectorAll("[data-bind]").forEach(button=>{
+  button.addEventListener("click",()=>{
+    waitingForBinding=button.dataset.bind;
+    document.getElementById("bindingStatus").textContent=
+      "Press a key for "+controlLabels[waitingForBinding]+". Press Escape to cancel.";
+    refreshBindingButtons();
+  });
+});
 document.addEventListener("keydown",e=>{
   const k=e.key.toLowerCase();
-
-  if([
-    "arrowup","arrowdown","arrowleft","arrowright"," "
-  ].includes(k)) {
+  if(waitingForBinding) {
     e.preventDefault();
+    e.stopImmediatePropagation();
+    if(k==="escape") {
+      waitingForBinding=null;
+      document.getElementById("bindingStatus").textContent="Rebinding cancelled.";
+    } else {
+      controlBindings[waitingForBinding]=k;
+      try { localStorage.setItem("neonRacersControls",JSON.stringify(controlBindings)); } catch(error) {}
+      document.getElementById("bindingStatus").textContent=
+        controlLabels[waitingForBinding]+" is now "+keyName(k)+".";
+      waitingForBinding=null;
+    }
+    refreshBindingButtons();
+    return;
   }
-
-  if(k==="p"&&!e.repeat&&gameRunning) {
-    togglePause();
-  }
-
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
+  if(k==="p"&&!e.repeat&&gameRunning) togglePause();
   keys[k]=true;
 });
-
 document.addEventListener("keyup",e=>{
   keys[e.key.toLowerCase()]=false;
 });
-
-document.querySelectorAll("[data-key]").forEach(button=>{
-  const k=button.dataset.key;
-
+document.querySelectorAll("[data-action]").forEach(button=>{
+  const action=button.dataset.action;
+  const setPressed=pressed=>{keys[controlBindings[action]]=pressed;};
   button.addEventListener("pointerdown",e=>{
-    e.preventDefault();
-    keys[k]=true;
-    button.setPointerCapture(e.pointerId);
+    e.preventDefault();setPressed(true);button.setPointerCapture(e.pointerId);
   });
-
-  button.addEventListener("pointerup",()=>{
-    keys[k]=false;
-  });
-
-  button.addEventListener("pointercancel",()=>{
-    keys[k]=false;
-  });
-
-  button.addEventListener("lostpointercapture",()=>{
-    keys[k]=false;
-  });
+  button.addEventListener("pointerup",()=>setPressed(false));
+  button.addEventListener("pointercancel",()=>setPressed(false));
+  button.addEventListener("lostpointercapture",()=>setPressed(false));
 });
+refreshBindingButtons();
 
 function getInput(id) {
   if(id===myId) {
+    const down=action=>!!keys[controlBindings[action]];
     return {
-      up:!!(keys.w||keys.arrowup),
-      down:!!(keys.s||keys.arrowdown),
-      left:!!(keys.a||keys.arrowleft),
-      right:!!(keys.d||keys.arrowright),
-      drift:!!keys[" "],
-      nitro:!!keys.shift,
-      reset:!!keys.r
+      up:down("up"),down:down("down"),left:down("left"),
+      right:down("right"),drift:down("drift"),
+      nitro:down("nitro"),reset:down("reset")
     };
   }
-
   return cars[id]?.input||{};
 }
 
@@ -2219,9 +2294,10 @@ function updateCar(car,input) {
     }
   }
 
-  // Grass has strong drag and a much lower maximum speed.
-  if(!car.onRoad) {
-    car.v*=0.965;
+  // Holding the accelerator on grass causes a strong speed penalty.
+  // Coasting off-road keeps its normal gentle grass drag.
+  if(!car.onRoad&&input.up&&car.v>0) {
+    car.v*=0.90;
     car.v=Math.min(car.v,3.0);
   }
 
