@@ -300,6 +300,7 @@ canvas {
       <button class="editorItem" data-tool="cone"><span class="itemPreview">🔶</span><span>Traffic cone</span></button>
       <button class="editorItem" data-tool="barrier"><span class="itemPreview">🚧</span><span>Road barrier</span></button>
       <button class="editorItem" data-tool="crate"><span class="itemPreview">📦</span><span>Wooden crate</span></button>
+      <button class="editorItem" data-tool="boostPad"><span class="itemPreview">⚡</span><span>Boost pad</span></button>
       <h3>DECORATIONS</h3>
       <button class="editorItem" data-tool="tree"><span class="itemPreview">🌳</span><span>Tree</span></button>
       <button class="editorItem" data-tool="rock"><span class="itemPreview">🪨</span><span>Rock</span></button>
@@ -916,15 +917,14 @@ function generateTrack(def,index) {
     "FINISH"
   );
 
-  const boostPads=[
-    0.22,0.50,0.76
-  ].map(fraction=>{
-    return createGate(
-      samples,
-      Math.floor(samples.length*fraction),
-      "BOOST"
-    );
-  });
+  const boostPads=def.isCustom
+    ?(def.editorObjects||[]).filter(o=>o.type==="boostPad").map(o=>{
+      const x=o.x*WORLD_SCALE,y=o.y*WORLD_SCALE;
+      let best=0,bestDistance=Infinity;
+      for(let i=0;i<samples.length;i++){const d=Math.hypot(samples[i].x-x,samples[i].y-y);if(d<bestDistance){bestDistance=d;best=i;}}
+      return createGate(samples,best,"BOOST");
+    })
+    :[0.22,0.50,0.76].map(fraction=>createGate(samples,Math.floor(samples.length*fraction),"BOOST"));
 
   const coins=[
     0.08,0.36,0.63,0.90
@@ -972,7 +972,7 @@ function generateTrack(def,index) {
   }).filter(Boolean);
 
   // Low-profile guardrails follow both road edges, with a clear opening at the start line.
-  const railings=createCornerRailings(samples,def.roadWidth);
+  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth);
   const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
     const first=w.segment*16,sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
     return sides.map(side=>({points:Array.from({length:17},(_,j)=>{
@@ -3538,6 +3538,8 @@ function drawEditorObject(c,o) {
     c.fillStyle="#a94b1c";c.beginPath();c.ellipse(0,8,o.size*.48,o.size*.2,0,0,Math.PI*2);c.fill();
     c.fillStyle="#ff8738";c.beginPath();c.moveTo(0,-o.size*.55);c.lineTo(-o.size*.38,o.size*.35);c.lineTo(o.size*.38,o.size*.35);c.closePath();c.fill();
     c.fillStyle="#fff0d6";c.fillRect(-o.size*.22,0,o.size*.44,4);
+  } else if(o.type==="boostPad"){
+    c.shadowColor="#00eaff";c.shadowBlur=15;c.strokeStyle="#00eaff";c.lineWidth=9;c.lineCap="round";c.beginPath();c.moveTo(-o.size*.65,0);c.lineTo(o.size*.65,0);c.stroke();c.shadowBlur=0;c.fillStyle="#eaffff";c.font="bold 18px Arial";c.textAlign="center";c.fillText("⚡",0,-o.size*.45);
   } else if(o.type==="barrier"){
     c.fillStyle="#28384a";c.fillRect(-o.size*.55,-o.size*.25,o.size*1.1,o.size*.5);
     c.fillStyle="#f1f3f5";c.fillRect(-o.size*.5,-o.size*.3,o.size,.55*o.size);
@@ -3566,7 +3568,7 @@ function addEditorPoint(event) {
   const point=editorCanvasPoint(event),tool=editorTool;
   if(tool==="road") {if(editorPoints.length<40)editorPoints.push(point);}
   else if(tool==="roadWall") toggleEditorWall(point);
-  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:22,angle:0});
+  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:tool==="boostPad"?42:22,angle:0});
   drawEditorPreview();
 }
 function undoEditorPoint(){
