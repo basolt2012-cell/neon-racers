@@ -72,6 +72,55 @@ function drawCornerRailings() {
   ctx.restore();
 }
 
+function drawUndergroundTrack(tunnel) {
+  ctx.save();
+  const crystal=tunnel.kind==="snow";
+  const bg=ctx.createLinearGradient(0,0,0,WORLD_HEIGHT);
+  bg.addColorStop(0,crystal?"#101a35":"#14231f");bg.addColorStop(1,crystal?"#211b3c":"#241f25");
+  ctx.fillStyle=bg;ctx.fillRect(0,0,WORLD_WIDTH,WORLD_HEIGHT);
+  for(const rock of tunnel.rocks||[]) {
+    ctx.save();ctx.translate(rock.x,rock.y);
+    if(crystal) {
+      ctx.fillStyle=rock.seed>0.82?"#553b87":"#25395d";ctx.strokeStyle="#8feaff";ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(0,-rock.size);ctx.lineTo(rock.size*.55,0);ctx.lineTo(0,rock.size*.34);ctx.lineTo(-rock.size*.55,0);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.strokeStyle="#dbfbff";ctx.beginPath();ctx.moveTo(0,-rock.size);ctx.lineTo(0,rock.size*.22);ctx.stroke();
+    } else {
+      ctx.fillStyle=rock.seed>0.82?"#455044":"#303b35";ctx.strokeStyle="#66775d";ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(-rock.size,rock.size*.25);ctx.lineTo(-rock.size*.55,-rock.size*.7);ctx.lineTo(rock.size*.1,-rock.size);ctx.lineTo(rock.size,rock.size*.15);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle="#18221e";ctx.beginPath();ctx.ellipse(0,rock.size*.3,rock.size*.72,rock.size*.28,0,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+  const path=()=>{ctx.beginPath();ctx.moveTo(tunnel.samples[0].x,tunnel.samples[0].y);for(let i=1;i<tunnel.samples.length;i++)ctx.lineTo(tunnel.samples[i].x,tunnel.samples[i].y);};
+  ctx.lineCap="round";ctx.lineJoin="round";
+  path();ctx.strokeStyle="#060b14";ctx.lineWidth=tunnel.width+30;ctx.stroke();
+  path();ctx.strokeStyle=crystal?"#496b9d":"#53604c";ctx.lineWidth=tunnel.width+16;ctx.stroke();
+  path();ctx.strokeStyle=crystal?"#283b59":"#303b34";ctx.lineWidth=tunnel.width;ctx.stroke();
+  path();ctx.strokeStyle=crystal?"#83cfff":"#b9bd7a";ctx.lineWidth=2;ctx.setLineDash([12,17]);ctx.stroke();ctx.setLineDash([]);
+  for(const rail of tunnel.rails||[]) {
+    const rp=()=>{ctx.beginPath();rail.points.forEach((p,i)=>{if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});};
+    rp();ctx.strokeStyle="#080d16";ctx.lineWidth=15;ctx.stroke();
+    rp();ctx.strokeStyle=crystal?"#9deaff":"#9fae99";ctx.lineWidth=7;ctx.stroke();
+    rp();ctx.strokeStyle=crystal?"#e1fbff":"#e0e6d3";ctx.lineWidth=2.5;ctx.stroke();
+  }
+  const exit=tunnel.samples[tunnel.samples.length-1];
+  ctx.save();ctx.translate(exit.x,exit.y);
+  ctx.strokeStyle=activeTrack.accent;ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=22;ctx.lineWidth=8;
+  ctx.beginPath();ctx.ellipse(0,0,25,48,0,0,Math.PI*2);ctx.stroke();
+  ctx.shadowBlur=0;ctx.fillStyle="#f2fbff";ctx.font="bold 14px Arial";ctx.textAlign="center";ctx.fillText("SURFACE EXIT",0,-62);
+  ctx.restore();ctx.restore();
+}
+function drawTunnelEntranceMarker() {
+  const tunnel=activeTrack.underground;if(!tunnel)return;
+  const p=tunnel.surfaceEntry,pulse=1+Math.sin(performance.now()/220)*0.12;
+  ctx.save();ctx.translate(p.x,p.y);
+  ctx.strokeStyle=activeTrack.accent;ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=18;ctx.lineWidth=5;
+  ctx.beginPath();ctx.ellipse(0,0,18*pulse,34*pulse,0,0,Math.PI*2);ctx.stroke();
+  ctx.shadowBlur=0;ctx.fillStyle="#ffffff";ctx.font="bold 13px Arial";ctx.textAlign="center";
+  ctx.fillText(keyName(controlBindings.enterTunnel),0,5);
+  ctx.font="bold 12px Arial";ctx.fillText("TUNNEL",0,-43);ctx.restore();
+}
+
 function drawSecretShortcuts() {
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false||shortcut.points.length<2) continue;
@@ -530,21 +579,16 @@ function drawMiniMap() {
   ctx.lineWidth=1;
   ctx.strokeRect(x-7,y-7,w+14,h+14);
 
+  const player=cars[myId],inTunnel=player?.layer==="underground"&&activeTrack.underground;
+  const mapSamples=inTunnel?activeTrack.underground.samples:activeTrack.samples;
   ctx.beginPath();
-  for(let i=0;i<activeTrack.samples.length;i++) {
-    const p=activeTrack.samples[i];
-    const px=x+p.x*scale;
-    const py=y+p.y*scale;
-    if(i===0) ctx.moveTo(px,py);
-    else ctx.lineTo(px,py);
+  for(let i=0;i<mapSamples.length;i++) {
+    const p=mapSamples[i],px=x+p.x*scale,py=y+p.y*scale;
+    if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
   }
-  ctx.closePath();
-  ctx.strokeStyle="#9baabb";
-  ctx.lineWidth=5;
-  ctx.stroke();
-  ctx.strokeStyle="#38495c";
-  ctx.lineWidth=3;
-  ctx.stroke();
+  if(!inTunnel)ctx.closePath();
+  ctx.strokeStyle=inTunnel?activeTrack.accent:"#9baabb";ctx.lineWidth=5;ctx.stroke();
+  ctx.strokeStyle=inTunnel?"#e3ebff":"#38495c";ctx.lineWidth=3;ctx.stroke();
 
   for(const id in cars) {
     const car=cars[id];
@@ -647,36 +691,35 @@ function updateCamera() {
 
 function draw() {
   updateCamera();
-
-  ctx.save();
-  ctx.translate(cameraX,cameraY);
-
-  drawTrack();
+  const player=cars[myId];
+  const inTunnel=player?.layer==="underground"&&!!activeTrack.underground;
+  ctx.save();ctx.translate(cameraX,cameraY);
+  if(inTunnel)drawUndergroundTrack(activeTrack.underground);
+  else {drawTrack();drawTunnelEntranceMarker();}
   drawEffects();
-
   for(const id in cars) {
-    drawCar(cars[id]);
+    const car=cars[id];
+    if(inTunnel?(car.layer==="underground"):(car.layer!=="underground"))drawCar(car);
   }
-
   ctx.restore();
-
-  // These HUD elements stay fixed while the world scrolls.
-  ctx.save();
-  ctx.fillStyle="white";
-  ctx.font="bold 17px Arial";
-  ctx.shadowColor="#000000";
-  ctx.shadowBlur=5;
-  ctx.fillText(activeTrack.name,18,25);
-  ctx.restore();
-
-  drawMiniMap();
-  drawFinishMessage();
-
-  if(paused) {
-    drawPauseScreen();
+  ctx.save();ctx.fillStyle="white";ctx.font="bold 17px Arial";ctx.shadowColor="#000000";ctx.shadowBlur=5;
+  ctx.fillText(activeTrack.name+(inTunnel?" — UNDERGROUND":""),18,25);ctx.restore();
+  if(inTunnel) {
+    ctx.save();ctx.fillStyle="rgba(5,10,22,0.78)";ctx.fillRect(WIDTH/2-210,42,420,38);
+    ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=1.5;ctx.strokeRect(WIDTH/2-210,42,420,38);
+    ctx.fillStyle="#ffffff";ctx.font="bold 15px Arial";ctx.textAlign="center";
+    ctx.fillText("UNDERGROUND LEVEL  •  FOLLOW THE TUNNEL TO THE EXIT",WIDTH/2,66);ctx.restore();
+  } else if(player&&activeTrack.underground&&player.nextCheckpoint>=2) {
+    const p=activeTrack.underground.surfaceEntry;
+    if(Math.hypot(player.x-p.x,player.y-p.y)<82) {
+      ctx.save();ctx.fillStyle="rgba(5,10,22,0.82)";ctx.fillRect(WIDTH/2-150,45,300,42);
+      ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=1.5;ctx.strokeRect(WIDTH/2-150,45,300,42);
+      ctx.fillStyle="#ffffff";ctx.font="bold 16px Arial";ctx.textAlign="center";
+      ctx.fillText(keyName(controlBindings.enterTunnel)+"  •  ENTER UNDERGROUND",WIDTH/2,72);ctx.restore();
+    }
   }
+  drawMiniMap();drawFinishMessage();if(paused)drawPauseScreen();
 }
-
 /* ======================================================
    29. GAME LOOP
 ====================================================== */
