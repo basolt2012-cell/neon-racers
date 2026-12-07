@@ -417,27 +417,35 @@ function createCornerRailings(samples,roadWidth) {
   const startGap=24;
   const endGap=24;
   const rails=[];
-  // Use a capped miter from the two adjacent segment normals. A raw offset
-  // from a single tangent can fold across tight corners and make long spikes.
+
+  // Build each offset side from the normals of the individual road segments.
+  // At every vertex, add both offset endpoints. The short connection between
+  // them is a bevel join, so no long miter can shoot across a tight corner.
   for(const side of [-1,1]) {
     const points=[];
     for(let i=startGap;i<count-endGap;i++) {
-      const prev=samples[(i-1+count)%count];
       const p=samples[i];
+      const prev=samples[(i-1+count)%count];
       const next=samples[(i+1)%count];
-      let ax=p.x-prev.x,ay=p.y-prev.y;
-      let bx=next.x-p.x,by=next.y-p.y;
-      const al=Math.hypot(ax,ay)||1,bl=Math.hypot(bx,by)||1;
-      ax/=al;ay/=al;bx/=bl;by/=bl;
-      const n1x=-ay*side,n1y=ax*side;
-      const n2x=-by*side,n2y=bx*side;
-      let mx=n1x+n2x,my=n1y+n2y;
-      const ml=Math.hypot(mx,my);
-      if(ml<0.001){mx=n2x;my=n2y;}else{mx/=ml;my/=ml;}
-      const denom=mx*n2x+my*n2y;
-      let miter=offset/Math.max(0.55,Math.abs(denom));
-      miter=Math.min(offset*1.45,Math.max(offset,miter));
-      points.push({x:p.x+mx*miter,y:p.y+my*miter});
+
+      let inX=p.x-prev.x,inY=p.y-prev.y;
+      let outX=next.x-p.x,outY=next.y-p.y;
+      const inLength=Math.hypot(inX,inY)||1;
+      const outLength=Math.hypot(outX,outY)||1;
+      inX/=inLength;inY/=inLength;
+      outX/=outLength;outY/=outLength;
+
+      // Incoming segment's offset endpoint.
+      points.push({
+        x:p.x-inY*side*offset,
+        y:p.y+inX*side*offset
+      });
+      // Outgoing segment's offset start; the line between these two
+      // points is a bevelled corner rather than an unstable miter.
+      points.push({
+        x:p.x-outY*side*offset,
+        y:p.y+outX*side*offset
+      });
     }
     rails.push({side,points});
   }
@@ -594,7 +602,7 @@ function generateTrack(def,index) {
   // Guardrail offset curves caused the sharp triangular spikes at tight bends.
   // The road's layered border remains as its visible edge until rails use a
   // proper offset-curve join implementation.
-  const railings=[];
+  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth);
   const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
     const first=w.segment*16,sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
     return sides.map(side=>({points:Array.from({length:17},(_,j)=>{
