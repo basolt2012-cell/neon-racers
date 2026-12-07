@@ -911,7 +911,9 @@ function generateTrack(def,index) {
     };
   }).filter(Boolean);
 
-  const railings=createCornerRailings(samples,def.roadWidth);
+  // Generated corner railings caused invisible/overlapping collision zones on some maps.
+  // Keep the tracks open and use the road edge without extra barrier geometry.
+  const railings=[];
   const shortcuts=createSecretShortcuts(samples,def.roadWidth);
 
   const track={
