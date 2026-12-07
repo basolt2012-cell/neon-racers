@@ -515,7 +515,7 @@ function backToMenu() {
 
 const defaultControlBindings={
   up:"w",down:"s",left:"a",right:"d",
-  drift:" ",nitro:"shift",reset:"r"
+  drift:" ",nitro:"shift",reset:"r",enterTunnel:"e"
 };
 let controlBindings={...defaultControlBindings};
 try {
@@ -531,7 +531,7 @@ try {
 
 const controlLabels={
   up:"Accelerate",down:"Brake / Reverse",left:"Turn left",right:"Turn right",
-  drift:"Drift",nitro:"Nitro",reset:"Reset car"
+  drift:"Drift",nitro:"Nitro",reset:"Reset car",enterTunnel:"Enter underground"
 };
 let waitingForBinding=null;
 function keyName(key) {
@@ -602,7 +602,8 @@ function getInput(id) {
     return {
       up:down("up"),down:down("down"),left:down("left"),
       right:down("right"),drift:down("drift"),
-      nitro:down("nitro"),reset:down("reset")
+      nitro:down("nitro"),reset:down("reset"),
+      enterTunnel:down("enterTunnel")
     };
   }
   return cars[id]?.input||{};
@@ -612,7 +613,10 @@ function getInput(id) {
    10. ROAD DETECTION
 ====================================================== */
 
-function isOnRoad(x,y) {
+function isOnRoad(x,y,layer="surface") {
+  if(layer==="underground") {
+    return !!activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.samples)<=activeTrack.underground.width/2+5;
+  }
   if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+5) return true;
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false) continue;
@@ -648,14 +652,13 @@ function checkCarRoad(car) {
   let count=0;
 
   for(const p of corners) {
-    if(isOnRoad(p[0],p[1])) count++;
+    if(isOnRoad(p[0],p[1],car.layer||"surface")) count++;
   }
 
   return count>=3;
 }
 
-function nearestTrackIndex(x,y) {
-  const samples=activeTrack.samples;
+function nearestTrackIndex(x,y,samples=activeTrack.samples) {
 
   let best=Infinity;
   let index=0;
@@ -824,6 +827,7 @@ function getBotInput(car) {
 ====================================================== */
 
 function resetCarAtNearestPoint(car,preferredIndex=null) {
+  car.layer="surface";car.tunnelProgress=0;car.enterTunnelWasDown=false;
   const samples=activeTrack.samples;
   const count=samples.length;
 
@@ -972,6 +976,7 @@ function updateCar(car,input) {
 
   const oldX=car.x;
   const oldY=car.y;
+  const layerAtStart=car.layer||"surface";
 
   const wasOnRoad=car.onRoad;
   car.onRoad=car.airTimer>0?true:checkCarRoad(car);
@@ -1130,6 +1135,38 @@ function updateCar(car,input) {
   car.x=Math.max(12,Math.min(WORLD_WIDTH-12,car.x));
   car.y=Math.max(12,Math.min(WORLD_HEIGHT-12,car.y));
 
+  let layerChanged=false;
+  const tunnel=activeTrack.underground;
+
+  // Press E near the glowing entrance to choose the lower route.
+  if(layerAtStart==="surface"&&tunnel&&input.enterTunnel&&!car.enterTunnelWasDown&&car.nextCheckpoint>=2) {
+    const distance=Math.hypot(car.x-tunnel.surfaceEntry.x,car.y-tunnel.surfaceEntry.y);
+    if(distance<activeTrack.roadWidth/2+42) {
+      car.layer="underground";car.tunnelProgress=1;
+      const p=tunnel.samples[1],next=tunnel.samples[2],len=Math.hypot(next.x-p.x,next.y-p.y)||1;
+      car.x=p.x;car.y=p.y;car.dx=(next.x-p.x)/len;car.dy=(next.y-p.y)/len;
+      car.a=Math.atan2(car.dx,-car.dy);car.v=Math.max(car.v,2.2);
+      layerChanged=true;addBurst(car.x,car.y,activeTrack.accent,18);
+    }
+  }
+
+  // Follow the lower course until its far portal returns the car to the surface.
+  if(layerAtStart==="underground"&&tunnel&&car.layer==="underground") {
+    const index=nearestTrackIndex(car.x,car.y,tunnel.samples);
+    car.tunnelProgress=Math.max(car.tunnelProgress||0,index);
+    const last=tunnel.samples.length-1,end=tunnel.samples[last];
+    if(car.tunnelProgress>=last-5&&Math.hypot(car.x-end.x,car.y-end.y)<tunnel.width/2+34) {
+      const p=tunnel.exitPosition;
+      const before=activeTrack.samples[Math.max(0,tunnel.exitIndex+1)];
+      const after=activeTrack.samples[Math.min(activeTrack.samples.length-1,tunnel.exitIndex+5)];
+      const len=Math.hypot(after.x-before.x,after.y-before.y)||1;
+      car.layer="surface";car.tunnelProgress=0;car.x=p.x;car.y=p.y;
+      car.dx=(after.x-before.x)/len;car.dy=(after.y-before.y)/len;car.a=Math.atan2(car.dx,-car.dy);
+      car.v=Math.max(car.v,2.0);layerChanged=true;addBurst(car.x,car.y,activeTrack.accent,18);
+    }
+  }
+  car.enterTunnelWasDown=!!input.enterTunnel;
+
   // Launch only when the car reaches a ramp travelling along its direction.
   if(car.airTimer<=0&&car.rampCooldown<=0&&car.onRoad&&car.v>2.4) {
     for(const ramp of activeTrack.ramps||[]) {
@@ -1148,22 +1185,17 @@ function updateCar(car,input) {
 
   if(car.obstacleCooldown>0) car.obstacleCooldown--;
   const airborne=car.airTimer>0;
-  if(!airborne&&!hitCornerRailing(car,oldX,oldY)&&!hitPlacedWall(car,oldX,oldY)&&(hitObstacle(car)||hitTrackEnemy(car))) {
+  if(car.layer!=="underground"&&!layerChanged&&!airborne&&!hitCornerRailing(car,oldX,oldY)&&!hitPlacedWall(car,oldX,oldY)&&(hitObstacle(car)||hitTrackEnemy(car))) {
     car.x=oldX;
     car.y=oldY;
   }
 
   car.onRoad=airborne?true:checkCarRoad(car);
 
-  updateRaceGates(
-    car,
-    oldX,
-    oldY,
-    car.x,
-    car.y
-  );
-
-  checkPickups(car);
+  if(car.layer!=="underground"&&!layerChanged) {
+    updateRaceGates(car,oldX,oldY,car.x,car.y);
+    checkPickups(car);
+  }
 
   // Drift score and smoke.
   if(
@@ -1455,6 +1487,7 @@ function update() {
           totalTime:car.totalTime,finished:car.finished,finishedAt:car.finishedAt,
           nitroTimer:car.nitroTimer,nitroCooldown:car.nitroCooldown,
            airTimer:car.airTimer,airHeight:car.airHeight,
+           layer:car.layer||"surface",tunnelProgress:car.tunnelProgress||0,
           raceStartTime:car.raceStartTime
         };
       }
