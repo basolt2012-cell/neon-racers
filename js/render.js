@@ -72,11 +72,23 @@ function drawSecretShortcuts() {
       ctx.moveTo(shortcut.points[0].x,shortcut.points[0].y);
       for(let i=1;i<shortcut.points.length;i++) ctx.lineTo(shortcut.points[i].x,shortcut.points[i].y);
     };
-    ctx.save(); ctx.lineCap="round"; ctx.lineJoin="round";
-    path(); ctx.strokeStyle="#172330"; ctx.lineWidth=shortcut.width+10; ctx.stroke();
-    path(); ctx.strokeStyle=activeTrack.border; ctx.lineWidth=shortcut.width+3; ctx.stroke();
-    path(); ctx.strokeStyle="#465563"; ctx.lineWidth=shortcut.width; ctx.stroke();
-    path(); ctx.strokeStyle=activeTrack.accent; ctx.globalAlpha=0.35; ctx.lineWidth=2; ctx.setLineDash([10,12]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
+    if(shortcut.tunnel) {
+      path();ctx.strokeStyle="#070d18";ctx.lineWidth=shortcut.width+16;ctx.stroke();
+      path();ctx.strokeStyle="#17243a";ctx.lineWidth=shortcut.width+5;ctx.stroke();
+      path();ctx.strokeStyle="#080f1d";ctx.lineWidth=shortcut.width-7;ctx.stroke();
+      path();ctx.strokeStyle=activeTrack.accent;ctx.globalAlpha=0.42;ctx.lineWidth=2;ctx.setLineDash([8,13]);ctx.stroke();ctx.setLineDash([]);
+      for(const p of [shortcut.points[0],shortcut.points[shortcut.points.length-1]]) {
+        ctx.globalAlpha=1;ctx.fillStyle="#080d18";ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=4;
+        ctx.beginPath();ctx.arc(p.x,p.y,shortcut.width*.34,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.strokeStyle="#d8e7f5";ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,shortcut.width*.25,Math.PI,Math.PI*2);ctx.stroke();
+      }
+    } else {
+      path();ctx.strokeStyle="#172330";ctx.lineWidth=shortcut.width+10;ctx.stroke();
+      path();ctx.strokeStyle=activeTrack.border;ctx.lineWidth=shortcut.width+3;ctx.stroke();
+      path();ctx.strokeStyle="#465563";ctx.lineWidth=shortcut.width;ctx.stroke();
+      path();ctx.strokeStyle=activeTrack.accent;ctx.globalAlpha=0.35;ctx.lineWidth=2;ctx.setLineDash([10,12]);ctx.stroke();ctx.setLineDash([]);
+    }
     ctx.restore();
   }
 }
@@ -230,6 +242,49 @@ function hitObstacle(car) {
   return false;
 }
 
+function drawRamps() {
+  for(const ramp of activeTrack.ramps||[]) {
+    if(ramp.active===false)continue;
+    ctx.save();ctx.translate(ramp.x,ramp.y);ctx.rotate(Math.atan2(ramp.ty,ramp.tx));
+    const half=activeTrack.roadWidth*0.34;
+    ctx.fillStyle="#101a29";ctx.fillRect(-15,-half-4,30,half*2+8);
+    ctx.fillStyle="#53677d";ctx.fillRect(-12,-half,24,half*2);
+    ctx.fillStyle=activeTrack.accent;ctx.fillRect(-9,-half+5,4,half*2-10);ctx.fillRect(5,-half+5,4,half*2-10);
+    ctx.strokeStyle="#f5fbff";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(7,0);ctx.lineTo(2,-7);ctx.moveTo(7,0);ctx.lineTo(2,7);ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawTrackEnemies() {
+  for(const enemy of activeTrack.enemies||[]) {
+    ctx.save();ctx.translate(enemy.x,enemy.y);
+    const pulse=0.75+Math.sin(activeTrack.hazardTick/8)*0.12;
+    ctx.globalAlpha=0.22;ctx.fillStyle="#000000";ctx.beginPath();ctx.ellipse(0,12,17,7,0,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=1;ctx.shadowColor="#ff4f8b";ctx.shadowBlur=14;ctx.fillStyle="#26344b";
+    ctx.beginPath();ctx.ellipse(0,0,14*pulse,9*pulse,0,0,Math.PI*2);ctx.fill();
+    ctx.shadowBlur=0;ctx.strokeStyle="#a9c5e7";ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle="#ff4f8b";ctx.beginPath();ctx.arc(0,0,3.5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#dcecff";ctx.lineWidth=2;
+    for(const side of [-1,1]) {
+      ctx.beginPath();ctx.moveTo(side*9,0);ctx.lineTo(side*19,-5);ctx.stroke();
+      ctx.beginPath();ctx.arc(side*20,-5,3,0,Math.PI*2);ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function hitTrackEnemy(car) {
+  if(car.enemyCooldown>0)return false;
+  for(const enemy of activeTrack.enemies||[]) {
+    if(Math.hypot(car.x-enemy.x,car.y-enemy.y)<20) {
+      car.enemyCooldown=75;car.v=Math.max(0,car.v*0.48);car.nitroTimer=0;
+      addBurst(enemy.x,enemy.y,"#ff4f8b",10);
+      return true;
+    }
+  }
+  return false;
+}
+
 function drawFinishLine() {
   const gate=activeTrack.finishGate;
   const car=cars[myId];
@@ -341,9 +396,15 @@ function drawCoins() {
 ====================================================== */
 
 function drawCar(car) {
+  const lift=car.airHeight||0;
+  if(lift>1) {
+    ctx.save();ctx.globalAlpha=0.18;ctx.fillStyle="#000000";
+    ctx.beginPath();ctx.ellipse(car.x,car.y,10+lift*.12,5+lift*.04,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
   ctx.save();
 
-  ctx.translate(car.x,car.y);
+  ctx.translate(car.x,car.y-lift);
   ctx.rotate(car.a);
 
   if(car.nitroTimer>0) {
@@ -394,7 +455,7 @@ function drawCar(car) {
     ?"CPU"
     :"RACER";
 
-  ctx.fillText(label,car.x,car.y-21);
+  ctx.fillText(label,car.x,car.y-21-(car.airHeight||0));
   ctx.textAlign="left";
 }
 
