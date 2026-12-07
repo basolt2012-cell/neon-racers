@@ -591,7 +591,10 @@ function generateTrack(def,index) {
   }).filter(Boolean);
 
   // Low-profile guardrails follow both road edges, with a clear opening at the start line.
-  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth);
+  // Guardrail offset curves caused the sharp triangular spikes at tight bends.
+  // The road's layered border remains as its visible edge until rails use a
+  // proper offset-curve join implementation.
+  const railings=[];
   const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
     const first=w.segment*16,sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
     return sides.map(side=>({points:Array.from({length:17},(_,j)=>{
