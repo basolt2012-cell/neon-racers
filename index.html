@@ -260,7 +260,13 @@ canvas {
   </select>
 
   <p id="mapInfo">Select a map and start racing!</p>
-
+  <label for="cpuDifficulty" class="small">CPU difficulty</label>
+  <select id="cpuDifficulty">
+    <option value="easy" selected>Easy - relaxed opponents</option>
+    <option value="normal">Normal - balanced opponents</option>
+    <option value="hard">Hard - fast opponents</option>
+  </select>
+  <br>
   <button onclick="soloGame()">Solo Race</button>
   <button onclick="openMultiplayerLobby()">Multiplayer</button>
 
@@ -439,6 +445,10 @@ let paused=false;
 let gameRunning=false;
 
 let lastBroadcast=0;
+let lastInputSend=0;
+let remoteTargets={};
+let lastRemoteFrameTime=performance.now();
+let cpuDifficulty="easy";
 
 let currentRoomCode="";
 let currentRoomVisibility="private";
@@ -715,52 +725,88 @@ function createTrackDecorations(track) {
 }
 
 function createCornerRailings(samples,roadWidth) {
-  const rails=[];
   const count=samples.length;
+  const curved=new Array(count).fill(false);
+  const expanded=new Array(count).fill(false);
 
-  for(let i=5;i<count-5;i+=3) {
-    const before=samples[(i-5+count)%count];
-    const current=samples[i];
-    const after=samples[(i+5)%count];
-
-    const ax=current.x-before.x;
-    const ay=current.y-before.y;
-    const bx=after.x-current.x;
-    const by=after.y-current.y;
-
-    const aLength=Math.hypot(ax,ay)||1;
-    const bLength=Math.hypot(bx,by)||1;
-    const dot=(ax*bx+ay*by)/(aLength*bLength);
-    const cross=(ax*by-ay*bx)/(aLength*bLength);
-    const bend=Math.abs(Math.atan2(cross,dot));
-
-    // Straight sections remain open; tighter corners receive guardrails.
-    if(bend<0.20) continue;
-
-    const start=samples[(i-2+count)%count];
-    const end=samples[(i+2)%count];
-    let tx=end.x-start.x;
-    let ty=end.y-start.y;
-    const length=Math.hypot(tx,ty)||1;
-    tx/=length;
-    ty/=length;
-
-    const nx=-ty;
-    const ny=tx;
-    const offset=roadWidth/2+7;
-
-    for(const side of [-1,1]) {
-      rails.push({
-        x1:start.x+nx*side*offset,
-        y1:start.y+ny*side*offset,
-        x2:end.x+nx*side*offset,
-        y2:end.y+ny*side*offset,
-        side
-      });
-    }
+  for(let i=0;i<count;i++) {
+    const before=samples[(i-9+count)%count], p=samples[i], after=samples[(i+9)%count];
+    const ax=p.x-before.x, ay=p.y-before.y;
+    const bx=after.x-p.x, by=after.y-p.y;
+    const al=Math.hypot(ax,ay)||1, bl=Math.hypot(bx,by)||1;
+    const bend=Math.abs(Math.atan2((ax*by-ay*bx)/(al*bl),(ax*bx+ay*by)/(al*bl)));
+    curved[i]=bend>0.17;
   }
 
+  for(let i=0;i<count;i++) if(curved[i]) {
+    for(let d=-5;d<=5;d++) expanded[(i+d+count)%count]=true;
+  }
+
+  const gap=expanded.findIndex(v=>!v);
+  if(gap<0) return [];
+  const runs=[];
+  let run=[];
+  for(let step=1;step<=count;step++) {
+    const index=(gap+step)%count;
+    if(expanded[index]) run.push(index);
+    else { if(run.length>=5) runs.push(run); run=[]; }
+  }
+  if(run.length>=5) runs.push(run);
+
+  const rails=[], offset=roadWidth/2+7;
+  for(const indices of runs) for(const side of [-1,1]) {
+    const points=indices.map(index=>{
+      const prev=samples[(index-1+count)%count], next=samples[(index+1)%count], p=samples[index];
+      let tx=next.x-prev.x, ty=next.y-prev.y;
+      const len=Math.hypot(tx,ty)||1; tx/=len; ty/=len;
+      return {x:p.x-ty*side*offset,y:p.y+tx*side*offset};
+    });
+    rails.push({side,points});
+  }
   return rails;
+}
+
+function createSecretShortcuts(samples,roadWidth) {
+  const count=samples.length, shortcuts=[];
+  for(const [fromF,toF] of [[0.14,0.28],[0.42,0.56],[0.70,0.84]]) {
+    const from=Math.floor(count*fromF)+8, to=Math.floor(count*toF)-8;
+    let bestIndex=Math.floor((from+to)/2), bestBend=0;
+    for(let i=from;i<to;i++) {
+      const prev=samples[(i-7+count)%count], p=samples[i], next=samples[(i+7)%count];
+      const ax=p.x-prev.x, ay=p.y-prev.y, bx=next.x-p.x, by=next.y-p.y;
+      const al=Math.hypot(ax,ay)||1, bl=Math.hypot(bx,by)||1;
+      const bend=Math.abs(Math.atan2((ax*by-ay*bx)/(al*bl),(ax*bx+ay*by)/(al*bl)));
+      if(bend>bestBend) {bestBend=bend;bestIndex=i;}
+    }
+    const span=Math.min(17,Math.floor((to-from)*0.32));
+    const start=samples[(bestIndex-span+count)%count], end=samples[(bestIndex+span)%count];
+    const prev=samples[(bestIndex-5+count)%count], next=samples[(bestIndex+5)%count];
+    let tx=next.x-prev.x, ty=next.y-prev.y;
+    const len=Math.hypot(tx,ty)||1; tx/=len; ty/=len;
+    const p=samples[bestIndex], pNext=samples[(bestIndex+5)%count];
+    const cross=(p.x-prev.x)*(pNext.y-p.y)-(p.y-prev.y)*(pNext.x-p.x);
+    const inside=-Math.sign(cross||1);
+    const control={x:(start.x+end.x)/2-ty*inside*28,y:(start.y+end.y)/2+tx*inside*28};
+    const points=[];
+    for(let step=0;step<=28;step++) {
+      const t=step/28, inv=1-t;
+      points.push({x:inv*inv*start.x+2*inv*t*control.x+t*t*end.x,y:inv*inv*start.y+2*inv*t*control.y+t*t*end.y});
+    }
+    let mainLength=0, cutLength=0;
+    for(let i=0;i<span*2;i++) {
+      const p1=samples[(bestIndex-span+i+count)%count], p2=samples[(bestIndex-span+i+1+count)%count];
+      mainLength+=Math.hypot(p2.x-p1.x,p2.y-p1.y);
+    }
+    for(let i=1;i<points.length;i++) cutLength+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
+    if(bestBend>0.10&&cutLength<mainLength*0.94) shortcuts.push({points,width:Math.max(58,roadWidth*0.68),name:"Secret shortcut"});
+  }
+  return shortcuts;
+}
+
+function distanceToOpenPath(x,y,points) {
+  let best=Infinity;
+  for(let i=0;i<points.length-1;i++) best=Math.min(best,pointSegmentDistance(x,y,points[i].x,points[i].y,points[i+1].x,points[i+1].y));
+  return best;
 }
 
 function generateTrack(def,index) {
@@ -865,6 +911,7 @@ function generateTrack(def,index) {
   }).filter(Boolean);
 
   const railings=createCornerRailings(samples,def.roadWidth);
+  const shortcuts=createSecretShortcuts(samples,def.roadWidth);
 
   const track={
     ...def,
@@ -876,6 +923,7 @@ function generateTrack(def,index) {
     coins,
     obstacles,
     railings,
+    shortcuts,
     decorations:[]
   };
 
@@ -1377,6 +1425,8 @@ function joinGame(codeOverride) {
     myConnection.on("data",data=>{
       if(data.type==="welcome") {
         myId=data.id;
+        remoteTargets={};
+        lastRemoteFrameTime=performance.now();
         setTrack(data.track);
         document.getElementById("roomCode").textContent="ROOM CODE: "+(data.roomCode||code);
         closeMultiplayerLobby();
@@ -1390,16 +1440,18 @@ function joinGame(codeOverride) {
       }
 
       if(data.type==="trackChange") {
+        cars={}; remoteTargets={};
         setTrack(data.track);
         document.getElementById("finishPanel").style.display="none";
       }
 
       if(data.type==="state") {
         if(typeof data.track==="number"&&data.track!==selectedTrack) {
+          cars={}; remoteTargets={};
           setTrack(data.track);
           document.getElementById("finishPanel").style.display="none";
         }
-        cars=data.cars;
+        receiveRemoteState(data.cars);
         if(data.coins&&activeTrack) activeTrack.coins=data.coins;
       }
     });
@@ -1423,6 +1475,7 @@ function soloGame() {
     Number(document.getElementById("trackSelect").value)
   );
 
+  cpuDifficulty=document.getElementById("cpuDifficulty").value;
   hostMode=false;
   soloMode=true;
   myId="player";
@@ -1493,6 +1546,9 @@ function backToMenu() {
   cars={};
   currentRoomCode="";
   currentRoomVisibility="private";
+  remoteTargets={};
+  lastInputSend=0;
+  lastRemoteFrameTime=performance.now();
 
   smoke=[];
   skidMarks=[];
@@ -1574,9 +1630,11 @@ function getInput(id) {
 ====================================================== */
 
 function isOnRoad(x,y) {
-  return distanceToSamples(
-    x,y,activeTrack.samples
-  )<=activeTrack.roadWidth/2+5;
+  if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+5) return true;
+  for(const shortcut of activeTrack.shortcuts||[]) {
+    if(distanceToOpenPath(x,y,shortcut.points)<=shortcut.width/2+5) return true;
+  }
+  return false;
 }
 
 function checkCarRoad(car) {
@@ -1663,7 +1721,7 @@ function crossedGate(gate,x0,y0,x1,y1) {
     (crossY-gate.y)*gate.ny;
 
   return Math.abs(lateral)<=
-    activeTrack.roadWidth/2-9;
+    activeTrack.roadWidth/2+42;
 }
 
 function updateRaceGates(car,x0,y0,x1,y1) {
@@ -1736,33 +1794,41 @@ function completeLap(car) {
    12. AI OPPONENTS
 ====================================================== */
 
+const BOT_DIFFICULTY_SETTINGS={
+  easy:{maxSpeed:4.45,lookAhead:17,laneOffset:25,laneWobble:16,steerDeadZone:0.22,brakeAngle:0.92,brakeSpeed:3.9,driftAngle:0.72},
+  normal:{maxSpeed:5.55,lookAhead:13,laneOffset:16,laneWobble:9,steerDeadZone:0.16,brakeAngle:0.98,brakeSpeed:4.8,driftAngle:0.55},
+  hard:{maxSpeed:6.65,lookAhead:10,laneOffset:8,laneWobble:4,steerDeadZone:0.11,brakeAngle:1.04,brakeSpeed:5.6,driftAngle:0.42}
+};
+
 function getBotInput(car) {
   const samples=activeTrack.samples;
   const index=nearestTrackIndex(car.x,car.y);
+  const settings=BOT_DIFFICULTY_SETTINGS[cpuDifficulty]||BOT_DIFFICULTY_SETTINGS.easy;
+  const botNumber=Number((car.id.match(/\\d+/)||["1"])[0])||1;
+  const lookAhead=Math.floor(settings.lookAhead+Math.min(Math.max(car.v,0),5)*0.45);
+  const targetIndex=(index+lookAhead)%samples.length;
+  const targetBase=samples[targetIndex];
+  const before=samples[(targetIndex-2+samples.length)%samples.length];
+  const after=samples[(targetIndex+2)%samples.length];
 
-  const lookAhead=Math.floor(
-    9+Math.min(Math.max(car.v,0),6)
-  );
+  let tx=after.x-before.x, ty=after.y-before.y;
+  const tangentLength=Math.hypot(tx,ty)||1; tx/=tangentLength; ty/=tangentLength;
 
-  const target=samples[
-    (index+lookAhead)%samples.length
-  ];
-
-  const desired=Math.atan2(
-    target.x-car.x,
-    -(target.y-car.y)
-  );
-
+  const lane=(botNumber%3-1)*settings.laneOffset+
+    Math.sin(performance.now()/1050+botNumber*1.9)*settings.laneWobble;
+  const target={x:targetBase.x-ty*lane,y:targetBase.y+tx*lane};
+  const desired=Math.atan2(target.x-car.x,-(target.y-car.y));
   const error=normalizeAngle(desired-car.a);
   const corner=Math.abs(error);
+  const speedLimit=settings.maxSpeed+Math.sin(performance.now()/1700+botNumber)*0.18;
 
   return {
-    up:corner<0.85||car.v<2.8,
-    down:corner>0.95&&car.v>5.5,
-    left:error<-0.11,
-    right:error>0.11,
-    drift:corner>0.48&&car.v>3.5&&car.onRoad,
-    nitro:corner<0.12&&car.v>3.5&&car.nitroCooldown<=0,
+    up:(corner<0.92&&car.v<speedLimit)||car.v<2.5,
+    down:corner>settings.brakeAngle&&car.v>settings.brakeSpeed,
+    left:error<-settings.steerDeadZone,
+    right:error>settings.steerDeadZone,
+    drift:corner>settings.driftAngle&&car.v>3.1&&car.onRoad,
+    nitro:corner<0.20&&car.v>3.4&&car.nitroCooldown<=0&&car.v<speedLimit,
     reset:false
   };
 }
@@ -2258,6 +2324,46 @@ function updateParticles() {
    19. MAIN UPDATE
 ====================================================== */
 
+function receiveRemoteState(state) {
+  const incoming=state||{};
+  const present=new Set(Object.keys(incoming));
+  for(const id of Object.keys(incoming)) {
+    const snapshot=incoming[id];
+    let car=cars[id];
+    if(!car) {car={...snapshot};cars[id]=car;}
+    else {
+      for(const key of Object.keys(snapshot)) {
+        if(["x","y","a","dx","dy","v"].includes(key)) continue;
+        car[key]=snapshot[key];
+      }
+    }
+    remoteTargets[id]={
+      x:Number(snapshot.x)||0,y:Number(snapshot.y)||0,a:Number(snapshot.a)||0,
+      dx:Number(snapshot.dx)||0,dy:Number(snapshot.dy)||0,v:Number(snapshot.v)||0
+    };
+  }
+  for(const id of Object.keys(cars)) if(!present.has(id)) {
+    delete cars[id]; delete remoteTargets[id];
+  }
+}
+
+function interpolateRemoteCars() {
+  const now=performance.now();
+  const elapsed=Math.max(0,Math.min(80,now-lastRemoteFrameTime));
+  lastRemoteFrameTime=now;
+  const blend=1-Math.exp(-elapsed/48);
+  for(const id in remoteTargets) {
+    const car=cars[id], target=remoteTargets[id];
+    if(!car||!target) continue;
+    car.x+=(target.x-car.x)*blend;
+    car.y+=(target.y-car.y)*blend;
+    car.a+=normalizeAngle(target.a-car.a)*blend;
+    car.dx+=(target.dx-car.dx)*blend;
+    car.dy+=(target.dy-car.dy)*blend;
+    car.v+=(target.v-car.v)*blend;
+  }
+}
+
 function update() {
   if(hostMode||soloMode) {
     for(const id in cars) {
@@ -2274,23 +2380,29 @@ function update() {
     updatePickups();
 
   } else if(myConnection&&myConnection.open) {
-    myConnection.send({
-      type:"input",
-      id:myId,
-      input:getInput(myId)
-    });
+    const inputNow=performance.now();
+    if(inputNow-lastInputSend>=33) {
+      myConnection.send({type:"input",id:myId,input:getInput(myId)});
+      lastInputSend=inputNow;
+    }
+    interpolateRemoteCars();
   }
 
   if(hostMode) {
     const now=performance.now();
 
-    if(now-lastBroadcast>50) {
+    if(now-lastBroadcast>=33) {
       const state={};
-
       for(const id in cars) {
+        const car=cars[id];
         state[id]={
-          ...cars[id],
-          input:{}
+          id:car.id,x:car.x,y:car.y,a:car.a,dx:car.dx,dy:car.dy,v:car.v,
+          color:car.color,isBot:car.isBot,score:car.score,coins:car.coins,
+          laps:car.laps,nextCheckpoint:car.nextCheckpoint,
+          lastLapTime:car.lastLapTime,bestLapTime:car.bestLapTime,
+          totalTime:car.totalTime,finished:car.finished,finishedAt:car.finishedAt,
+          nitroTimer:car.nitroTimer,nitroCooldown:car.nitroCooldown,
+          raceStartTime:car.raceStartTime
         };
       }
 
@@ -2417,6 +2529,7 @@ function drawTrack() {
   ctx.lineWidth=activeTrack.roadWidth;
   ctx.stroke();
 
+  drawSecretShortcuts();
   drawCornerRailings();
 
   drawTrackPath();
@@ -2428,7 +2541,6 @@ function drawTrack() {
 
   drawObstacles();
   drawFinishLine();
-  drawCheckpoints();
   drawBoostPads();
   drawCoins();
 
@@ -2484,43 +2596,46 @@ function drawOneGate(gate,color,label,alpha=1) {
 function drawCornerRailings() {
   const rails=activeTrack.railings||[];
   if(!rails.length) return;
-
   ctx.save();
   ctx.lineCap="round";
   ctx.lineJoin="round";
 
-  // Dark support beam and bright top rail.
   for(const rail of rails) {
-    ctx.strokeStyle="#131c29";
-    ctx.lineWidth=11;
-    ctx.beginPath();
-    ctx.moveTo(rail.x1,rail.y1);
-    ctx.lineTo(rail.x2,rail.y2);
-    ctx.stroke();
+    if(rail.points.length<2) continue;
+    const path=()=>{
+      ctx.beginPath();
+      ctx.moveTo(rail.points[0].x,rail.points[0].y);
+      for(let i=1;i<rail.points.length;i++) ctx.lineTo(rail.points[i].x,rail.points[i].y);
+    };
 
-    ctx.strokeStyle="#b9c9d8";
-    ctx.lineWidth=5;
-    ctx.beginPath();
-    ctx.moveTo(rail.x1,rail.y1-1);
-    ctx.lineTo(rail.x2,rail.y2-1);
-    ctx.stroke();
+    path(); ctx.strokeStyle="#121a27"; ctx.lineWidth=13; ctx.stroke();
+    path(); ctx.strokeStyle="#8fa3b6"; ctx.lineWidth=8; ctx.stroke();
+    path(); ctx.strokeStyle="#d9e3ed"; ctx.lineWidth=4; ctx.stroke();
+    path(); ctx.strokeStyle=activeTrack.accent; ctx.lineWidth=1.5; ctx.globalAlpha=0.8; ctx.stroke(); ctx.globalAlpha=1;
 
-    ctx.strokeStyle=activeTrack.accent;
-    ctx.lineWidth=2;
-    ctx.beginPath();
-    ctx.moveTo(rail.x1,rail.y1-3);
-    ctx.lineTo(rail.x2,rail.y2-3);
-    ctx.stroke();
-
-    // Short end posts make the barrier read as a roadside railing.
-    ctx.fillStyle="#d9e5ee";
-    ctx.beginPath();
-    ctx.arc(rail.x1,rail.y1,3.2,0,Math.PI*2);
-    ctx.arc(rail.x2,rail.y2,3.2,0,Math.PI*2);
-    ctx.fill();
+    ctx.fillStyle="#25364a";
+    for(let i=0;i<rail.points.length;i+=12) {
+      const p=rail.points[i]; ctx.beginPath(); ctx.arc(p.x,p.y,3.2,0,Math.PI*2); ctx.fill();
+    }
   }
-
   ctx.restore();
+}
+
+function drawSecretShortcuts() {
+  for(const shortcut of activeTrack.shortcuts||[]) {
+    if(shortcut.points.length<2) continue;
+    const path=()=>{
+      ctx.beginPath();
+      ctx.moveTo(shortcut.points[0].x,shortcut.points[0].y);
+      for(let i=1;i<shortcut.points.length;i++) ctx.lineTo(shortcut.points[i].x,shortcut.points[i].y);
+    };
+    ctx.save(); ctx.lineCap="round"; ctx.lineJoin="round";
+    path(); ctx.strokeStyle="#172330"; ctx.lineWidth=shortcut.width+10; ctx.stroke();
+    path(); ctx.strokeStyle=activeTrack.border; ctx.lineWidth=shortcut.width+3; ctx.stroke();
+    path(); ctx.strokeStyle="#465563"; ctx.lineWidth=shortcut.width; ctx.stroke();
+    path(); ctx.strokeStyle=activeTrack.accent; ctx.globalAlpha=0.35; ctx.lineWidth=2; ctx.setLineDash([10,12]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
 }
 
 function drawObstacles() {
@@ -2552,16 +2667,26 @@ function drawObstacles() {
   }
 }
 
+function segmentsIntersect(ax,ay,bx,by,cx,cy,dx,dy) {
+  const rx=bx-ax, ry=by-ay, sx=dx-cx, sy=dy-cy;
+  const denominator=rx*sy-ry*sx;
+  if(Math.abs(denominator)<0.00001) return false;
+  const qx=cx-ax, qy=cy-ay;
+  const t=(qx*sy-qy*sx)/denominator, u=(qx*ry-qy*rx)/denominator;
+  return t>=0&&t<=1&&u>=0&&u<=1;
+}
+
 function hitCornerRailing(car,oldX,oldY) {
+  const radius=CAR_WIDTH/2+5;
   for(const rail of activeTrack.railings||[]) {
-    const distance=pointSegmentDistance(
-      car.x,car.y,rail.x1,rail.y1,rail.x2,rail.y2
-    );
-    if(distance<CAR_WIDTH/2+4) {
-      car.x=oldX;
-      car.y=oldY;
-      car.v*=0.42;
-      return true;
+    for(let i=1;i<rail.points.length;i++) {
+      const a=rail.points[i-1], b=rail.points[i];
+      const crossed=segmentsIntersect(oldX,oldY,car.x,car.y,a.x,a.y,b.x,b.y);
+      const nearEnd=pointSegmentDistance(car.x,car.y,a.x,a.y,b.x,b.y)<radius;
+      const nearStart=pointSegmentDistance(oldX,oldY,a.x,a.y,b.x,b.y)<radius;
+      if(crossed||nearEnd||nearStart) {
+        car.x=oldX; car.y=oldY; car.v*=0.30; return true;
+      }
     }
   }
   return false;
