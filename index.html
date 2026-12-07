@@ -28,7 +28,15 @@ h1 {
 h2 { color:#00eaff; }
 
 #menu { padding:14px; }
-#mapEditor { max-width:1060px; margin:18px auto; padding:14px; background:#101b2c; border:1px solid #00eaff; border-radius:12px; }
+#mapEditor { max-width:1260px; margin:18px auto; padding:14px; background:#101b2c; border:1px solid #00eaff; border-radius:12px; }
+.editorWorkspace {display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start;}
+.editorPalette {background:#0a1422;border:1px solid #29445f;border-radius:10px;padding:10px;display:grid;gap:7px;position:sticky;top:8px;}
+.editorPalette h3 {margin:3px 0 7px;color:#00eaff;font-size:14px;}
+.editorItem {display:flex;align-items:center;gap:9px;width:100%;margin:0;padding:8px;text-align:left;background:#13243a;border:1px solid #304963;border-radius:8px;font-size:12px;}
+.editorItem.active {border:2px solid #00eaff;background:#1a3b54;}
+.itemPreview {width:38px;height:34px;flex:0 0 38px;border-radius:6px;background:linear-gradient(145deg,#243b50,#101b2c);display:grid;place-items:center;font-size:23px;}
+.editorStage {min-width:0;}
+@media(max-width:700px){.editorWorkspace{grid-template-columns:1fr}.editorPalette{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.editorPalette h3{grid-column:1/-1}.editorItem{min-width:0}}
 #mapEditor canvas { display:block; width:100%; height:auto; border:1px solid #49627c; border-radius:8px; background:#123b35; touch-action:manipulation; cursor:crosshair; }
 .editorControls { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:9px; margin:10px 0; }
 .editorControls label { color:#b9c9dc; font-size:13px; }
@@ -282,14 +290,29 @@ canvas {
 
   <div id="mapEditor" style="display:none">
     <h2>MAP EDITOR</h2>
-    <p id="editorHelp">Choose Road to draw your loop, then choose Wall, Obstacle or Decoration and tap the map to place items. Walls use two taps.</p>
+    <p id="editorHelp">Draw your road, then choose an item from the left. For walls, select Road walls and tap a road section to add or remove its guardrails.</p>
+    <div class="editorWorkspace">
+    <aside class="editorPalette" aria-label="Map items">
+      <h3>ROAD & WALLS</h3>
+      <button class="editorItem active" data-tool="road"><span class="itemPreview">🛣️</span><span>Road points</span></button>
+      <button class="editorItem" data-tool="roadWall"><span class="itemPreview">🚧</span><span>Road walls<br><small>Tap a road section</small></span></button>
+      <h3>OBSTACLES</h3>
+      <button class="editorItem" data-tool="cone"><span class="itemPreview">🔶</span><span>Traffic cone</span></button>
+      <button class="editorItem" data-tool="barrier"><span class="itemPreview">🚧</span><span>Road barrier</span></button>
+      <button class="editorItem" data-tool="crate"><span class="itemPreview">📦</span><span>Wooden crate</span></button>
+      <h3>DECORATIONS</h3>
+      <button class="editorItem" data-tool="tree"><span class="itemPreview">🌳</span><span>Tree</span></button>
+      <button class="editorItem" data-tool="rock"><span class="itemPreview">🪨</span><span>Rock</span></button>
+      <button class="editorItem" data-tool="lamp"><span class="itemPreview">💡</span><span>Street lamp</span></button>
+    </aside>
+    <div class="editorStage">
     <canvas id="editorCanvas" width="1000" height="650" aria-label="Map editor drawing area"></canvas>
     <div class="editorControls">
       <label>Map name <input id="editorName" maxlength="24" value="My Custom Track"></label>
       <label>Theme <select id="editorTheme"><option value="forest">Forest</option><option value="desert">Desert</option><option value="city">City</option><option value="snow">Snow</option><option value="harbor">Harbor</option><option value="jungle">Jungle</option><option value="volcano">Volcano</option><option value="industrial">Industrial</option></select></label>
       <label>Road width <input id="editorRoadWidth" type="range" min="70" max="180" step="2" value="116"></label>
       <span id="editorPointCount">0 points</span>
-      <label>Tool <select id="editorTool"><option value="road">Road points</option><option value="wall">Wall (2 taps)</option><option value="cone">Cone obstacle</option><option value="barrier">Barrier obstacle</option><option value="crate">Crate obstacle</option><option value="tree">Tree decoration</option><option value="rock">Rock decoration</option><option value="lamp">Lamp decoration</option></select></label>
+      <label>Wall side <select id="editorWallSide"><option value="both">Both sides</option><option value="left">Left side</option><option value="right">Right side</option></select></label>
       <span id="editorObjectCount">0 placed items</span>
     </div>
     <div class="editorControls">
@@ -301,6 +324,7 @@ canvas {
       <button onclick="closeMapEditor()">Close editor</button>
     </div>
     <p class="small">Your saved custom map stays in this browser on this device. You can edit it again whenever you return.</p>
+    </div></div>
   </div>
 
   <div id="multiplayerLobby" class="lobby" style="display:none">
@@ -949,6 +973,11 @@ function generateTrack(def,index) {
 
   // Low-profile guardrails follow both road edges, with a clear opening at the start line.
   const railings=createCornerRailings(samples,def.roadWidth);
+  const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
+    const first=w.segment*16,last=(w.segment+1)*16;
+    const sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
+    return sides.map(side=>({points:samples.slice(first,last+1).map(p=>{const before=samples[Math.max(0,samples.indexOf(p)-1)]||p,after=samples[Math.min(samples.length-1,samples.indexOf(p)+1)]||p;const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;return {x:p.x-dy/len*side*(def.roadWidth/2+10)*WORLD_SCALE,y:p.y+dx/len*side*(def.roadWidth/2+10)*WORLD_SCALE};})}));
+  });
   const shortcuts=createSecretShortcuts(samples,def.roadWidth);
 
   const track={
@@ -963,7 +992,7 @@ function generateTrack(def,index) {
     railings,
     shortcuts,
     decorations:[],
-    placedWalls:(def.editorObjects||[]).filter(o=>o.type==="wall").map(o=>({a:{x:o.x1*WORLD_SCALE,y:o.y1*WORLD_SCALE},b:{x:o.x2*WORLD_SCALE,y:o.y2*WORLD_SCALE}})),
+    placedWalls:[...placedWalls.flatMap(w=>w.points.slice(1).map((p,i)=>({a:w.points[i],b:p}))),...(def.editorObjects||[]).filter(o=>o.type==="wall").map(o=>({a:{x:o.x1*WORLD_SCALE,y:o.y1*WORLD_SCALE},b:{x:o.x2*WORLD_SCALE,y:o.y2*WORLD_SCALE}}))],
     placedDecorations:(def.editorObjects||[]).filter(o=>["tree","rock","lamp"].includes(o.type)).map(o=>({...o,x:o.x*WORLD_SCALE,y:o.y*WORLD_SCALE,size:o.size*WORLD_SCALE})),
     obstacles:[...obstacles,...(def.editorObjects||[]).filter(o=>["cone","barrier","crate"].includes(o.type)).map(o=>({x:o.x*WORLD_SCALE,y:o.y*WORLD_SCALE,angle:o.angle||0,type:o.type,radius:(o.size||22)*WORLD_SCALE*0.48}))]
   };
@@ -2770,9 +2799,10 @@ function drawSecretShortcuts() {
 function drawPlacedWalls() {
   ctx.save();ctx.lineCap="round";
   for(const wall of activeTrack.placedWalls||[]) {
-    ctx.strokeStyle="#111923";ctx.lineWidth=17;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
-    ctx.strokeStyle="#dce6f0";ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
-    ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
+    ctx.strokeStyle="#101722";ctx.lineWidth=19;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
+    ctx.strokeStyle="#66798b";ctx.lineWidth=13;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
+    ctx.strokeStyle="#e7eef5";ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();
+    ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=2;ctx.setLineDash([12,9]);ctx.beginPath();ctx.moveTo(wall.a.x,wall.a.y);ctx.lineTo(wall.b.x,wall.b.y);ctx.stroke();ctx.setLineDash([]);
   }
   ctx.restore();
 }
@@ -3389,6 +3419,8 @@ const mapDescriptions=[
 let editorPoints=[];
 let editorObjects=[];
 let editorWallStart=null;
+let editorWallSections=[];
+let editorTool="road";
 let editorSavedIndex=-1;
 const editorThemes={
   forest:{grass:"#123b35",road:"#343b49",border:"#b9dce8",accent:"#00eaff"},
@@ -3407,7 +3439,8 @@ function openMapEditor() {
   const saved=trackDefinitions.find(t=>t.isCustom);
   if(saved) {
     editorPoints=saved.points.map(p=>[p[0],p[1]]);
-    editorObjects=Array.isArray(saved.editorObjects)?saved.editorObjects.map(o=>({...o})):[];
+    editorObjects=Array.isArray(saved.editorObjects)?saved.editorObjects.map(o=>({...o})).filter(o=>o.type!=="wall"):[];
+    editorWallSections=Array.isArray(saved.editorWallSections)?saved.editorWallSections.map(w=>({...w})):[];
     document.getElementById("editorName").value=saved.name;
     document.getElementById("editorTheme").value=saved.kind;
     document.getElementById("editorRoadWidth").value=saved.roadWidth;
@@ -3415,6 +3448,7 @@ function openMapEditor() {
   } else {
     editorPoints=[];
     editorObjects=[];
+    editorWallSections=[];
     editorSavedIndex=-1;
   }
   drawEditorPreview();
@@ -3439,6 +3473,8 @@ function drawEditorPreview() {
     c.strokeStyle=theme.accent;c.lineWidth=2;c.setLineDash([12,12]);c.stroke();c.setLineDash([]);
   }
   editorObjects.forEach(o=>drawEditorObject(c,o));
+  drawEditorWallSections(c);
+  if(editorTool==="roadWall"&&editorPoints.length>1){c.save();c.fillStyle="rgba(0,234,255,.16)";for(const w of editorWallSections){const p=editorPoints[w.segment],q=editorPoints[(w.segment+1)%editorPoints.length];if(p&&q){c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.lineWidth=Number(document.getElementById("editorRoadWidth").value)+20;c.strokeStyle="#00eaff";c.stroke();}}c.restore();}
   if(editorWallStart){c.strokeStyle="#ffe44d";c.lineWidth=5;c.beginPath();c.arc(editorWallStart[0],editorWallStart[1],10,0,Math.PI*2);c.stroke();}
   editorPoints.forEach((p,i)=>{
     c.beginPath();c.arc(p[0],p[1],i===0?9:6,0,Math.PI*2);
@@ -3447,6 +3483,42 @@ function drawEditorPreview() {
   });
   document.getElementById("editorPointCount").textContent=editorPoints.length+" points";
   document.getElementById("editorObjectCount").textContent=editorObjects.length+" placed items";
+}
+function drawEditorWallSections(c) {
+  const width=Number(document.getElementById("editorRoadWidth").value);
+  c.save();c.lineCap="round";
+  for(const w of editorWallSections){const a=editorPoints[w.segment],b=editorPoints[(w.segment+1)%editorPoints.length];if(!a||!b)continue;
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+    for(const side of (w.side==="both"?[-1,1]:[w.side==="left"?-1:1])){
+      const off=width/2+10;c.strokeStyle="#111923";c.lineWidth=13;c.beginPath();c.moveTo(a[0]+nx*side*off,a[1]+ny*side*off);c.lineTo(b[0]+nx*side*off,b[1]+ny*side*off);c.stroke();
+      c.strokeStyle="#dce6f0";c.lineWidth=7;c.beginPath();c.moveTo(a[0]+nx*side*off,a[1]+ny*side*off);c.lineTo(b[0]+nx*side*off,b[1]+ny*side*off);c.stroke();
+    }
+  }c.restore();
+}
+function selectEditorTool(tool){
+  editorTool=tool;editorWallStart=null;
+  document.querySelectorAll(".editorItem").forEach(b=>b.classList.toggle("active",b.dataset.tool===tool));
+  document.getElementById("editorHelp").textContent=tool==="road"?"Tap the map to add road control points in order.":"Selected: "+tool+". "+(tool==="roadWall"?"Tap a road section to toggle its guardrails.":"Tap the map to place this item.");
+  drawEditorPreview();
+}
+function nearestEditorSegment(point){
+  let best={index:-1,distance:Infinity};
+  for(let i=0;i<editorPoints.length;i++){
+    const a=editorPoints[i],b=editorPoints[(i+1)%editorPoints.length];
+    const d=pointSegmentDistance(point[0],point[1],{x:a[0],y:a[1]},{x:b[0],y:b[1]});
+    if(d<best.distance)best={index:i,distance:d};
+  }
+  return best;
+}
+function toggleEditorWall(point){
+  if(editorPoints.length<3){document.getElementById("editorHelp").textContent="Draw at least 3 road points before adding road walls.";return;}
+  const hit=nearestEditorSegment(point);
+  if(hit.distance>Number(document.getElementById("editorRoadWidth").value)+35){document.getElementById("editorHelp").textContent="Tap closer to a road section to add its walls.";return;}
+  const side=document.getElementById("editorWallSide").value;
+  const existing=editorWallSections.findIndex(w=>w.segment===hit.index&&w.side===side);
+  if(existing>=0)editorWallSections.splice(existing,1);
+  else editorWallSections.push({segment:hit.index,side});
+  document.getElementById("editorHelp").textContent="Road section "+(hit.index+1)+" wall setting updated.";
 }
 function editorCanvasPoint(event) {
   const canvas=document.getElementById("editorCanvas");
@@ -3458,46 +3530,56 @@ function editorCanvasPoint(event) {
 }
 function drawEditorObject(c,o) {
   c.save();c.translate(o.x,o.y);c.rotate(o.angle||0);
-  if(o.type==="wall") {
-    c.strokeStyle="#111923";c.lineWidth=15;c.lineCap="round";c.beginPath();c.moveTo(o.x1-o.x,o.y1-o.y);c.lineTo(o.x2-o.x,o.y2-o.y);c.stroke();
-    c.strokeStyle="#e5edf5";c.lineWidth=8;c.beginPath();c.moveTo(o.x1-o.x,o.y1-o.y);c.lineTo(o.x2-o.x,o.y2-o.y);c.stroke();
-  } else if(["cone","barrier","crate"].includes(o.type)) {
-    c.fillStyle=o.type==="cone"?"#ff8b38":o.type==="barrier"?"#f2f4f7":"#9b704b";
-    c.fillRect(-o.size/2,-o.size/2,o.size,o.size);
-    if(o.type==="barrier"){c.strokeStyle="#ef4b55";c.lineWidth=4;c.beginPath();c.moveTo(-o.size/2,o.size/2);c.lineTo(o.size/2,-o.size/2);c.stroke();}
-  } else {
-    c.fillStyle=o.type==="tree"?"#16865b":o.type==="rock"?"#7d8794":"#ffe44d";
-    c.beginPath();c.arc(0,0,o.size/2,0,Math.PI*2);c.fill();
-    if(o.type==="lamp"){c.strokeStyle="#ffe44d";c.lineWidth=3;c.beginPath();c.moveTo(0,0);c.lineTo(0,-o.size);c.stroke();}
+  if(o.type==="cone"){
+    c.fillStyle="#a94b1c";c.beginPath();c.ellipse(0,8,o.size*.48,o.size*.2,0,0,Math.PI*2);c.fill();
+    c.fillStyle="#ff8738";c.beginPath();c.moveTo(0,-o.size*.55);c.lineTo(-o.size*.38,o.size*.35);c.lineTo(o.size*.38,o.size*.35);c.closePath();c.fill();
+    c.fillStyle="#fff0d6";c.fillRect(-o.size*.22,0,o.size*.44,4);
+  } else if(o.type==="barrier"){
+    c.fillStyle="#28384a";c.fillRect(-o.size*.55,-o.size*.25,o.size*1.1,o.size*.5);
+    c.fillStyle="#f1f3f5";c.fillRect(-o.size*.5,-o.size*.3,o.size,.55*o.size);
+    c.save();c.beginPath();c.rect(-o.size*.5,-o.size*.3,o.size,.55*o.size);c.clip();c.strokeStyle="#e84752";c.lineWidth=7;for(let x=-o.size;x<o.size*2;x+=14){c.beginPath();c.moveTo(x,o.size*.3);c.lineTo(x+o.size*.35,-o.size*.3);c.stroke();}c.restore();
+    c.fillStyle="#172538";c.fillRect(-o.size*.48,o.size*.2,7,9);c.fillRect(o.size*.3,o.size*.2,7,9);
+  } else if(o.type==="crate"){
+    c.fillStyle="#68452d";c.fillRect(-o.size/2,-o.size/2,o.size,o.size);
+    c.fillStyle="#a8784c";c.fillRect(-o.size*.4,-o.size*.4,o.size*.8,o.size*.8);
+    c.strokeStyle="#e0b98b";c.lineWidth=3;c.strokeRect(-o.size*.4,-o.size*.4,o.size*.8,o.size*.8);
+    c.beginPath();c.moveTo(-o.size*.35,-o.size*.35);c.lineTo(o.size*.35,o.size*.35);c.moveTo(o.size*.35,-o.size*.35);c.lineTo(-o.size*.35,o.size*.35);c.stroke();
+  } else if(o.type==="tree"){
+    c.fillStyle="#65452e";c.fillRect(-o.size*.1,0,o.size*.2,o.size*.45);
+    c.fillStyle="#0c573b";c.beginPath();c.arc(0,-o.size*.1,o.size*.48,0,Math.PI*2);c.fill();
+    c.fillStyle="#218b54";c.beginPath();c.arc(-o.size*.13,-o.size*.2,o.size*.29,0,Math.PI*2);c.fill();
+    c.fillStyle="#52b96b";c.beginPath();c.arc(o.size*.14,-o.size*.12,o.size*.2,0,Math.PI*2);c.fill();
+  } else if(o.type==="rock"){
+    c.fillStyle="#566474";c.beginPath();c.moveTo(-o.size*.5,o.size*.25);c.lineTo(-o.size*.36,-o.size*.22);c.lineTo(-o.size*.08,-o.size*.5);c.lineTo(o.size*.38,-o.size*.28);c.lineTo(o.size*.5,o.size*.28);c.closePath();c.fill();
+    c.fillStyle="#aab6c2";c.beginPath();c.moveTo(-o.size*.3,-o.size*.2);c.lineTo(-o.size*.08,-o.size*.5);c.lineTo(o.size*.18,-o.size*.32);c.closePath();c.fill();
+  } else if(o.type==="lamp"){
+    c.strokeStyle="#35465b";c.lineWidth=5;c.beginPath();c.moveTo(0,o.size*.35);c.lineTo(0,-o.size*.42);c.lineTo(o.size*.3,-o.size*.42);c.stroke();
+    c.fillStyle="#fff1a8";c.shadowColor="#ffe44d";c.shadowBlur=12;c.beginPath();c.arc(o.size*.3,-o.size*.42,5,0,Math.PI*2);c.fill();c.shadowBlur=0;
   }
   c.restore();
 }
 function addEditorPoint(event) {
-  const point=editorCanvasPoint(event),tool=document.getElementById("editorTool").value;
+  const point=editorCanvasPoint(event),tool=editorTool;
   if(tool==="road") {if(editorPoints.length<40)editorPoints.push(point);}
-  else if(tool==="wall") {
-    if(!editorWallStart)editorWallStart=point;
-    else {const dx=point[0]-editorWallStart[0],dy=point[1]-editorWallStart[1];
-      if(Math.hypot(dx,dy)>=12)editorObjects.push({type:"wall",x:(point[0]+editorWallStart[0])/2,y:(point[1]+editorWallStart[1])/2,x1:editorWallStart[0],y1:editorWallStart[1],x2:point[0],y2:point[1]});
-      editorWallStart=null;
-    }
-  } else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:22,angle:0});
+  else if(tool==="roadWall") toggleEditorWall(point);
+  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:22,angle:0});
   drawEditorPreview();
 }
 function undoEditorPoint(){
-  const tool=document.getElementById("editorTool").value;
-  if(tool==="road")editorPoints.pop();else if(editorWallStart)editorWallStart=null;else editorObjects.pop();
+  if(editorTool==="road")editorPoints.pop();
+  else if(editorTool==="roadWall")editorWallSections.pop();
+  else editorObjects.pop();
   drawEditorPreview();
 }
-function clearEditorPoints(){editorPoints=[];editorObjects=[];editorWallStart=null;drawEditorPreview();}
+function clearEditorPoints(){editorPoints=[];editorObjects=[];editorWallSections=[];editorWallStart=null;drawEditorPreview();}
 function loadEditorExample(){
   editorPoints=[[500,75],[700,95],[860,220],[865,410],[700,550],[430,570],[180,470],[110,270],[260,110]];
-  editorObjects=[];editorWallStart=null;drawEditorPreview();
+  editorObjects=[];editorWallSections=[];editorWallStart=null;drawEditorPreview();
 }
 function makeCustomTrackDefinition() {
   const name=document.getElementById("editorName").value.trim().slice(0,24)||"My Custom Track";
   const kind=document.getElementById("editorTheme").value;
-  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),editorObjects:editorObjects.map(o=>({...o})),isCustom:true};
+  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),editorObjects:editorObjects.map(o=>({...o})),editorWallSections:editorWallSections.map(w=>({...w})),isCustom:true};
 }
 function installRemoteTrack(index,definition) {
   if(!Number.isInteger(index)||index<9||!definition||!Array.isArray(definition.points)||definition.points.length<6)return;
@@ -3507,35 +3589,31 @@ function installRemoteTrack(index,definition) {
 function saveCustomMap() {
   if(editorPoints.length<6) {
     document.getElementById("editorHelp").textContent="Add at least 6 points before saving your map.";
-    return;
+    return false;
   }
   const definition=makeCustomTrackDefinition();
-  try {localStorage.setItem("neonRacersCustomTrack",JSON.stringify(definition));}
-  catch(error) {
-    document.getElementById("editorHelp").textContent="This browser could not save the map. Try allowing site storage.";
-    return;
-  }
   if(editorSavedIndex>=9)trackDefinitions[editorSavedIndex]=definition;
   else {editorSavedIndex=trackDefinitions.length;trackDefinitions.push(definition);}
+  try {localStorage.setItem("neonRacersCustomTrack",JSON.stringify(definition));}
+  catch(error) {document.getElementById("editorHelp").textContent="Map updated for this session, but browser storage is unavailable.";}
   populateTrackOptions();
   document.getElementById("trackSelect").value=String(editorSavedIndex);
   document.getElementById("nextTrackSelect").value=String(editorSavedIndex);
   document.getElementById("mapInfo").textContent="Custom map saved! Choose Solo Race to test it.";
   document.getElementById("editorHelp").textContent="Saved! Your custom map is now in the track list.";
+  return true;
 }
 function testCustomMap() {
-  if(editorPoints.length<6) {
-    document.getElementById("editorHelp").textContent="Add at least 6 points before testing your map.";
-    return;
-  }
-  saveCustomMap();
-  if(editorSavedIndex<9)return;
+  if(!saveCustomMap())return;
+  const index=editorSavedIndex;
   document.getElementById("mapEditor").style.display="none";
-  document.getElementById("trackSelect").value=String(editorSavedIndex);
+  document.getElementById("trackSelect").value=String(index);
+  setTrack(index);
   soloGame();
 }
 document.getElementById("editorCanvas").addEventListener("pointerdown",addEditorPoint);
-document.getElementById("editorTool").addEventListener("change",()=>{editorWallStart=null;drawEditorPreview();});
+document.querySelectorAll(".editorItem").forEach(b=>b.addEventListener("click",()=>selectEditorTool(b.dataset.tool)));
+selectEditorTool("road");
 document.getElementById("editorTheme").addEventListener("change",drawEditorPreview);
 document.getElementById("editorRoadWidth").addEventListener("input",drawEditorPreview);
 
