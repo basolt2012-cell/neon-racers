@@ -974,9 +974,13 @@ function generateTrack(def,index) {
   // Low-profile guardrails follow both road edges, with a clear opening at the start line.
   const railings=createCornerRailings(samples,def.roadWidth);
   const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
-    const first=w.segment*16,last=(w.segment+1)*16;
-    const sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
-    return sides.map(side=>({points:samples.slice(first,last+1).map(p=>{const before=samples[Math.max(0,samples.indexOf(p)-1)]||p,after=samples[Math.min(samples.length-1,samples.indexOf(p)+1)]||p;const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;return {x:p.x-dy/len*side*(def.roadWidth/2+10)*WORLD_SCALE,y:p.y+dx/len*side*(def.roadWidth/2+10)*WORLD_SCALE};})}));
+    const first=w.segment*16,sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
+    return sides.map(side=>({points:Array.from({length:17},(_,j)=>{
+      const sampleIndex=(first+j)%samples.length,p=samples[sampleIndex];
+      const before=samples[(sampleIndex-1+samples.length)%samples.length],after=samples[(sampleIndex+1)%samples.length];
+      const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
+      return {x:p.x-dy/len*side*(def.roadWidth/2+10)*WORLD_SCALE,y:p.y+dx/len*side*(def.roadWidth/2+10)*WORLD_SCALE};
+    })}));
   });
   const shortcuts=createSecretShortcuts(samples,def.roadWidth);
 
