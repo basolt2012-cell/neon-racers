@@ -1064,7 +1064,6 @@ function makeCar(id,slot,color,isBot=false) {
     boostPadCooldown:0,
     grassPenaltyTimer:0,
     obstacleCooldown:0,
-    railingCooldown:0,
 
     onRoad:true,
     input:{},
@@ -1974,7 +1973,7 @@ function updateCar(car,input) {
 
   // Coasting.
   else if(!input.up) {
-    car.v*=car.onRoad?0.998:0.988;
+    car.v*=car.onRoad?0.998:0.992;
   }
 
   // Gradual nitro push towards target speed.
@@ -2055,7 +2054,6 @@ function updateCar(car,input) {
   car.y=Math.max(12,Math.min(WORLD_HEIGHT-12,car.y));
 
   if(car.obstacleCooldown>0) car.obstacleCooldown--;
-  if(car.railingCooldown>0) car.railingCooldown--;
 
   if(!hitCornerRailing(car,oldX,oldY)&&hitObstacle(car)) {
     car.x=oldX;
@@ -2555,7 +2553,6 @@ function drawObstacles() {
 }
 
 function hitCornerRailing(car,oldX,oldY) {
-  if(car.railingCooldown>0) return false;
   for(const rail of activeTrack.railings||[]) {
     const distance=pointSegmentDistance(
       car.x,car.y,rail.x1,rail.y1,rail.x2,rail.y2
@@ -2564,7 +2561,6 @@ function hitCornerRailing(car,oldX,oldY) {
       car.x=oldX;
       car.y=oldY;
       car.v*=0.42;
-      car.railingCooldown=8;
       return true;
     }
   }
