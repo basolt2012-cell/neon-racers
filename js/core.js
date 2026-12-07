@@ -411,7 +411,7 @@ function createTrackDecorations(track) {
   return result;
 }
 
-function createCornerRailings(samples,roadWidth) {
+function createCornerRailings(samples,roadWidth,tunnels=[]) {
   const count=samples.length;
   const offset=(roadWidth/2+12)*WORLD_SCALE;
   const gapSamples=24;
@@ -454,6 +454,8 @@ function createCornerRailings(samples,roadWidth) {
       const length=Math.hypot(dx,dy);
       if(length<0.01)continue;
       const nx=-dy/length*side,ny=dx/length*side;
+      const tunnelEntrance=tunnels.some(t=>t.tunnel&&t.tunnelSide===side&&i>=t.entryIndex-3&&i<=t.exitIndex+3);
+      if(tunnelEntrance)continue;
       segments.push({
         index:i,side,
         a:{x:a.x+nx*offset,y:a.y+ny*offset},
@@ -494,41 +496,74 @@ function createCornerRailings(samples,roadWidth) {
   return rails;
 }
 function createSecretShortcuts(samples,roadWidth) {
-  const count=samples.length, shortcuts=[];
-  for(const [fromF,toF] of [[0.14,0.28],[0.42,0.56],[0.70,0.84]]) {
-    const from=Math.floor(count*fromF)+8, to=Math.floor(count*toF)-8;
-    let bestIndex=Math.floor((from+to)/2), bestBend=0;
-    for(let i=from;i<to;i++) {
-      const prev=samples[(i-7+count)%count], p=samples[i], next=samples[(i+7)%count];
-      const ax=p.x-prev.x, ay=p.y-prev.y, bx=next.x-p.x, by=next.y-p.y;
-      const al=Math.hypot(ax,ay)||1, bl=Math.hypot(bx,by)||1;
+  const count=samples.length;
+  const regions=[[0.15,0.27],[0.43,0.55],[0.71,0.83]];
+  const candidates=[];
+
+  for(const [fromF,toF] of regions) {
+    const from=Math.floor(count*fromF);
+    const to=Math.floor(count*toF);
+    const span=Math.min(12,Math.floor((to-from)*0.32));
+    let bestIndex=-1,bestBend=0;
+
+    // Keep both tunnel portals between checkpoints.
+    for(let i=from+span;i<=to-span;i++) {
+      const prev=samples[(i-5+count)%count],p=samples[i],next=samples[(i+5)%count];
+      const ax=p.x-prev.x,ay=p.y-prev.y,bx=next.x-p.x,by=next.y-p.y;
+      const al=Math.hypot(ax,ay)||1,bl=Math.hypot(bx,by)||1;
       const bend=Math.abs(Math.atan2((ax*by-ay*bx)/(al*bl),(ax*bx+ay*by)/(al*bl)));
-      if(bend>bestBend) {bestBend=bend;bestIndex=i;}
+      if(bend>bestBend){bestBend=bend;bestIndex=i;}
     }
-    const span=Math.min(17,Math.floor((to-from)*0.32));
-    const start=samples[(bestIndex-span+count)%count], end=samples[(bestIndex+span)%count];
-    const prev=samples[(bestIndex-5+count)%count], next=samples[(bestIndex+5)%count];
-    let tx=next.x-prev.x, ty=next.y-prev.y;
-    const len=Math.hypot(tx,ty)||1; tx/=len; ty/=len;
-    const p=samples[bestIndex], pNext=samples[(bestIndex+5)%count];
-    const cross=(p.x-prev.x)*(pNext.y-p.y)-(p.y-prev.y)*(pNext.x-p.x);
-    const inside=-Math.sign(cross||1);
-    // A direct line through the inside of the bend creates the secret cut.
-    const control={x:(start.x+end.x)/2,y:(start.y+end.y)/2};
+    if(bestIndex<0||bestBend<0.12)continue;
+
+    const entryIndex=bestIndex-span;
+    const exitIndex=bestIndex+span;
+    const start=samples[entryIndex],end=samples[exitIndex];
+    const prev=samples[(bestIndex-5+count)%count],next=samples[(bestIndex+5)%count],p=samples[bestIndex];
+
+    let tx=next.x-prev.x,ty=next.y-prev.y;
+    const tangentLength=Math.hypot(tx,ty)||1;tx/=tangentLength;ty/=tangentLength;
+    const turn=(p.x-prev.x)*(next.y-p.y)-(p.y-prev.y)*(next.x-p.x);
+    const tunnelSide=Math.sign(turn||1);
+    const nx=-ty*tunnelSide,ny=tx*tunnelSide;
+
+    let startTX=samples[entryIndex+3].x-start.x;
+    let startTY=samples[entryIndex+3].y-start.y;
+    let endTX=end.x-samples[exitIndex-3].x;
+    let endTY=end.y-samples[exitIndex-3].y;
+    const startLength=Math.hypot(startTX,startTY)||1,endLength=Math.hypot(endTX,endTY)||1;
+    startTX/=startLength;startTY/=startLength;endTX/=endLength;endTY/=endLength;
+
+    const chord=Math.hypot(end.x-start.x,end.y-start.y);
+    const handle=chord*0.30;
+    const inward=roadWidth*1.12;
+    const c1={x:start.x+startTX*handle+nx*inward,y:start.y+startTY*handle+ny*inward};
+    const c2={x:end.x-endTX*handle+nx*inward,y:end.y-endTY*handle+ny*inward};
     const points=[];
-    for(let step=0;step<=28;step++) {
-      const t=step/28, inv=1-t;
-      points.push({x:inv*inv*start.x+2*inv*t*control.x+t*t*end.x,y:inv*inv*start.y+2*inv*t*control.y+t*t*end.y});
+    for(let step=0;step<=48;step++) {
+      const t=step/48,u=1-t;
+      points.push({
+        x:u*u*u*start.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*end.x,
+        y:u*u*u*start.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*end.y
+      });
     }
-    let mainLength=0, cutLength=0;
-    for(let i=0;i<span*2;i++) {
-      const p1=samples[(bestIndex-span+i+count)%count], p2=samples[(bestIndex-span+i+1+count)%count];
-      mainLength+=Math.hypot(p2.x-p1.x,p2.y-p1.y);
+
+    let mainLength=0,routeLength=0;
+    for(let i=0;i<exitIndex-entryIndex;i++) {
+      const a=samples[entryIndex+i],b=samples[entryIndex+i+1];
+      mainLength+=Math.hypot(b.x-a.x,b.y-a.y);
     }
-    for(let i=1;i<points.length;i++) cutLength+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
-    if(bestBend>0.10&&cutLength<mainLength*0.995) shortcuts.push({points,width:Math.max(58,roadWidth*0.68),name:"Secret shortcut"});
+    for(let i=1;i<points.length;i++)routeLength+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
+
+    if(routeLength<mainLength*0.985) {
+      candidates.push({
+        points,width:Math.max(68,roadWidth*0.86),name:"Underground tunnel",tunnel:true,
+        tunnelSide,entryIndex,exitIndex,bend:bestBend,routeLength,mainLength
+      });
+    }
   }
-  return shortcuts;
+
+  return candidates.sort((a,b)=>b.bend-a.bend).slice(0,2);
 }
 
 function distanceToOpenPath(x,y,points) {
@@ -654,11 +689,10 @@ function generateTrack(def,index) {
     };
   }).filter(Boolean);
 
-  // Low-profile guardrails follow both road edges, with a clear opening at the start line.
-  // Guardrail offset curves caused the sharp triangular spikes at tight bends.
-  // The road's layered border remains as its visible edge until rails use a
-  // proper offset-curve join implementation.
-  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth);
+  const shortcuts=def.secretTunnel
+    ?createSecretShortcuts(samples,def.roadWidth)
+    :[];
+  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth,shortcuts);
   const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
     const first=w.segment*16,sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
     return sides.map(side=>({points:Array.from({length:17},(_,j)=>{
@@ -668,12 +702,9 @@ function generateTrack(def,index) {
       return {x:p.x-dy/len*side*(def.roadWidth/2+10)*WORLD_SCALE,y:p.y+dx/len*side*(def.roadWidth/2+10)*WORLD_SCALE};
     })}));
   });
-  const shortcuts=def.secretTunnel
-    ?createSecretShortcuts(samples,def.roadWidth).map(route=>({...route,tunnel:true}))
-    :[];
 
   // Optional side routes branch away from the main circuit and rejoin it.
-  const splitRoutes=(def.multiRoute||def.secretTunnel)?[0,1,2].map((routeIndex)=>{
+  const splitRoutes=(def.multiRoute&&!def.secretTunnel)?[0,1,2].map((routeIndex)=>{
     const start=Math.floor(samples.length*([0.13,0.43,0.72][routeIndex]));
     const end=Math.floor(samples.length*([0.25,0.55,0.84][routeIndex]));
     const points=[];
