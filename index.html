@@ -296,6 +296,7 @@ canvas {
       <h3>ROAD & WALLS</h3>
       <button class="editorItem active" data-tool="road"><span class="itemPreview">🛣️</span><span>Road points</span></button>
       <button class="editorItem" data-tool="roadWall"><span class="itemPreview">🚧</span><span>Road walls<br><small>Tap a road section</small></span></button>
+      <button class="editorItem" data-tool="erase"><span class="itemPreview">🧽</span><span>Delete item<br><small>Tap what to remove</small></span></button>
       <h3>OBSTACLES</h3>
       <button class="editorItem" data-tool="cone"><span class="itemPreview">🔶</span><span>Traffic cone</span></button>
       <button class="editorItem" data-tool="barrier"><span class="itemPreview">🚧</span><span>Road barrier</span></button>
@@ -1168,6 +1169,8 @@ function makeCar(id,slot,color,isBot=false) {
     nextCheckpoint:0,
 
     lastProgressIndex:0,
+    botProgressIndex:index,
+    botStuckFrames:0,
 
     lapStartTime:performance.now(),
     raceStartTime:performance.now(),
@@ -1960,33 +1963,35 @@ const BOT_DIFFICULTY_SETTINGS={
 };
 
 function getBotInput(car) {
-  const samples=activeTrack.samples;
-  const index=nearestTrackIndex(car.x,car.y);
+  const samples=activeTrack.samples,count=samples.length;
   const settings=BOT_DIFFICULTY_SETTINGS[cpuDifficulty]||BOT_DIFFICULTY_SETTINGS.easy;
   const botNumber=Number((car.id.match(/\d+/)||["1"])[0])||1;
-  const lookAhead=Math.floor(settings.lookAhead+Math.min(Math.max(car.v,0),5)*0.45);
-  const targetIndex=(index+lookAhead)%samples.length;
-  const targetBase=samples[targetIndex];
-  const before=samples[(targetIndex-2+samples.length)%samples.length];
-  const after=samples[(targetIndex+2)%samples.length];
-
-  let tx=after.x-before.x, ty=after.y-before.y;
-  const tangentLength=Math.hypot(tx,ty)||1; tx/=tangentLength; ty/=tangentLength;
-
-  const lane=(botNumber%3-1)*settings.laneOffset+
-    Math.sin(performance.now()/1050+botNumber*1.9)*settings.laneWobble;
+  let index=Number.isInteger(car.botProgressIndex)?car.botProgressIndex:nearestTrackIndex(car.x,car.y);
+  let best=index,bestDistance=Infinity;
+  const searchBack=10,searchAhead=Math.max(70,Math.floor(count*0.16));
+  for(let offset=-searchBack;offset<=searchAhead;offset++){
+    const i=(index+offset+count)%count,p=samples[i],d=(p.x-car.x)**2+(p.y-car.y)**2;
+    if(d<bestDistance){bestDistance=d;best=i;}
+  }
+  if(bestDistance>(activeTrack.roadWidth*2.4)**2) best=nearestTrackIndex(car.x,car.y);
+  car.botProgressIndex=best;
+  const lookAhead=Math.max(18,Math.floor(settings.lookAhead+Math.min(Math.max(car.v,0),5)*1.5));
+  const targetIndex=(best+lookAhead)%count,targetBase=samples[targetIndex];
+  const before=samples[(targetIndex-3+count)%count],after=samples[(targetIndex+3)%count];
+  let tx=after.x-before.x,ty=after.y-before.y;
+  const tangentLength=Math.hypot(tx,ty)||1;tx/=tangentLength;ty/=tangentLength;
+  const lane=(botNumber%3-1)*Math.min(settings.laneOffset,activeTrack.roadWidth*0.16)+Math.sin(performance.now()/1050+botNumber*1.9)*Math.min(settings.laneWobble,activeTrack.roadWidth*0.08);
   const target={x:targetBase.x-ty*lane,y:targetBase.y+tx*lane};
-  const desired=Math.atan2(target.x-car.x,-(target.y-car.y));
-  const error=normalizeAngle(desired-car.a);
-  const corner=Math.abs(error);
+  const desired=Math.atan2(target.x-car.x,-(target.y-car.y)),error=normalizeAngle(desired-car.a),corner=Math.abs(error);
   const speedLimit=settings.maxSpeed+Math.sin(performance.now()/1700+botNumber)*0.18;
-
+  car.botStuckFrames=(car.v<0.45?car.botStuckFrames||0:0)+1;
+  if(car.botStuckFrames>150){resetCarAtNearestPoint(car,car.botProgressIndex);car.botStuckFrames=0;}
   return {
-    up:(corner<0.92&&car.v<speedLimit)||car.v<2.5,
-    down:corner>settings.brakeAngle&&car.v>settings.brakeSpeed,
+    up:(corner<1.12&&car.v<speedLimit)||car.v<2.5,
+    down:corner>settings.brakeAngle+0.12&&car.v>settings.brakeSpeed,
     left:error<-settings.steerDeadZone,
     right:error>settings.steerDeadZone,
-    drift:corner>settings.driftAngle&&car.v>3.1&&car.onRoad,
+    drift:corner>settings.driftAngle+0.12&&car.v>3.1&&car.onRoad,
     nitro:corner<0.20&&car.v>3.4&&car.nitroCooldown<=0&&car.v<speedLimit,
     reset:false
   };
@@ -1996,11 +2001,11 @@ function getBotInput(car) {
    13. RESET CAR
 ====================================================== */
 
-function resetCarAtNearestPoint(car) {
+function resetCarAtNearestPoint(car,preferredIndex=null) {
   const samples=activeTrack.samples;
   const count=samples.length;
 
-  const index=nearestTrackIndex(car.x,car.y);
+  const index=Number.isInteger(preferredIndex)?((preferredIndex%count)+count)%count:nearestTrackIndex(car.x,car.y);
   const p=samples[index];
 
   const before=samples[
@@ -3502,7 +3507,7 @@ function drawEditorWallSections(c) {
 function selectEditorTool(tool){
   editorTool=tool;editorWallStart=null;
   document.querySelectorAll(".editorItem").forEach(b=>b.classList.toggle("active",b.dataset.tool===tool));
-  document.getElementById("editorHelp").textContent=tool==="road"?"Tap the map to add road control points in order.":"Selected: "+tool+". "+(tool==="roadWall"?"Tap a road section to toggle its guardrails.":"Tap the map to place this item.");
+  document.getElementById("editorHelp").textContent=tool==="road"?"Tap the map to add road control points in order.":tool==="erase"?"Tap an object, wall section or road point to delete it.":"Selected: "+tool+". "+(tool==="roadWall"?"Tap a road section to toggle its guardrails.":"Tap the map to place this item.");
   drawEditorPreview();
 }
 function nearestEditorSegment(point){
@@ -3564,10 +3569,25 @@ function drawEditorObject(c,o) {
   }
   c.restore();
 }
+function eraseEditorAt(point) {
+  let best={kind:null,index:-1,distance:Infinity};
+  editorObjects.forEach((o,i)=>{const d=Math.hypot(point[0]-o.x,point[1]-o.y);if(d<best.distance)best={kind:"object",index:i,distance:d};});
+  editorWallSections.forEach((w,i)=>{const a=editorPoints[w.segment],b=editorPoints[(w.segment+1)%editorPoints.length];if(!a||!b)return;const d=pointSegmentDistance(point[0],point[1],{x:a[0],y:a[1]},{x:b[0],y:b[1]});if(d<best.distance)best={kind:"wall",index:i,distance:d};});
+  editorPoints.forEach((p,i)=>{const d=Math.hypot(point[0]-p[0],point[1]-p[1]);if(d<best.distance)best={kind:"point",index:i,distance:d};});
+  if(best.distance>42){document.getElementById("editorHelp").textContent="Nothing close enough to delete. Tap directly on an item.";return;}
+  if(best.kind==="object")editorObjects.splice(best.index,1);
+  else if(best.kind==="wall")editorWallSections.splice(best.index,1);
+  else {
+    editorPoints.splice(best.index,1);
+    editorWallSections=editorWallSections.filter(w=>w.segment!==best.index).map(w=>({...w,segment:w.segment>best.index?w.segment-1:w.segment}));
+  }
+  document.getElementById("editorHelp").textContent="Deleted "+(best.kind==="object"?"item":best.kind==="wall"?"road wall section":"road point")+".";
+}
 function addEditorPoint(event) {
   const point=editorCanvasPoint(event),tool=editorTool;
   if(tool==="road") {if(editorPoints.length<40)editorPoints.push(point);}
   else if(tool==="roadWall") toggleEditorWall(point);
+  else if(tool==="erase") eraseEditorAt(point);
   else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:tool==="boostPad"?42:22,angle:0});
   drawEditorPreview();
 }
