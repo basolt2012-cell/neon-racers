@@ -739,6 +739,16 @@ function updateRaceGates(car,x0,y0,x1,y1) {
   }
 }
 
+function updateUndergroundRaceGates(car,x0,y0,x1,y1) {
+  const tunnel=activeTrack.underground;
+  if(!tunnel)return;
+  const gate=(tunnel.checkpointGates||[]).find(candidate=>candidate.checkpointIndex===car.nextCheckpoint);
+  if(gate&&crossedGate(gate,x0,y0,x1,y1)) {
+    car.nextCheckpoint++;
+    addBurst(gate.x,gate.y,activeTrack.accent,12);
+  }
+}
+
 function completeLap(car) {
   const now=performance.now();
 
@@ -1200,9 +1210,13 @@ function updateCar(car,input) {
 
   car.onRoad=airborne?true:checkCarRoad(car);
 
-  if(car.layer!=="underground"&&!layerChanged) {
-    updateRaceGates(car,oldX,oldY,car.x,car.y);
-    checkPickups(car);
+  if(!layerChanged) {
+    if(car.layer==="underground") {
+      updateUndergroundRaceGates(car,oldX,oldY,car.x,car.y);
+    } else {
+      updateRaceGates(car,oldX,oldY,car.x,car.y);
+      checkPickups(car);
+    }
   }
 
   // Drift score and smoke.
