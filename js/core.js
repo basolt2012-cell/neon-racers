@@ -13,8 +13,8 @@ const HEIGHT=canvas.height;
 
 // The maps are larger than the visible screen; the camera follows the player.
 const WORLD_SCALE=1.55;
-const WORLD_WIDTH=Math.round(WIDTH*WORLD_SCALE);
-const WORLD_HEIGHT=Math.round(HEIGHT*WORLD_SCALE);
+const WORLD_WIDTH=Math.round(WIDTH*WORLD_SCALE*1.10);
+const WORLD_HEIGHT=Math.round(HEIGHT*WORLD_SCALE*1.10);
 let cameraX=0;
 let cameraY=0;
 let cameraReady=false;
@@ -230,15 +230,15 @@ const trackDefinitions=[
 }
 ,
 {
-name:"Sky Spire",kind:"industrial",roadWidth:112,grass:"#182b42",road:"#414b60",border:"#d7eaff",accent:"#00eaff",magnetic:true,boostRings:true,
+name:"Sky Spire",kind:"industrial",roadWidth:112,grass:"#182b42",road:"#414b60",border:"#d7eaff",accent:"#00eaff",magnetic:true,boostRings:true,rampFractions:[0.56],
 points:[[450,65],[570,85],[700,145],[820,215],[865,320],[790,400],[850,500],[735,565],[620,525],[535,450],[430,505],[320,570],[195,520],[100,435],[125,330],[220,275],[300,180],[390,130]]
 },
 {
-name:"Lava Falls",kind:"volcano",roadWidth:112,grass:"#482326",road:"#46404a",border:"#ff9a54",accent:"#ff5b35",movingHazards:true,breakableBridge:true,
+name:"Lava Falls",kind:"volcano",roadWidth:112,grass:"#482326",road:"#46404a",border:"#ff9a54",accent:"#ff5b35",movingHazards:true,breakableBridge:true,rampFractions:[0.38],
 points:[[450,70],[580,75],[710,125],[820,205],[875,310],[800,390],[870,500],[745,565],[625,520],[545,430],[430,470],[310,560],[180,510],[95,410],[145,310],[90,220],[205,145],[330,90]]
 },
 {
-name:"Neon District",kind:"city",roadWidth:114,grass:"#171b3c",road:"#3d4658",border:"#7beaff",accent:"#ff43d1",multiRoute:true,teleporters:true,
+name:"Neon District",kind:"city",roadWidth:114,grass:"#171b3c",road:"#3d4658",border:"#7beaff",accent:"#ff43d1",multiRoute:true,teleporters:true,patrolEnemy:true,rampFractions:[0.68],
 points:[[170,100],[330,75],[490,115],[650,75],[810,145],[875,265],[800,350],[875,465],[755,560],[610,520],[500,440],[385,540],[230,570],[100,480],[90,350],[185,280],[105,200]]
 },
 {
@@ -250,7 +250,7 @@ name:"Crystal Caverns",kind:"snow",roadWidth:110,grass:"#172b45",road:"#3c4659",
 points:[[450,70],[580,95],[710,155],[835,220],[865,340],[780,420],[850,530],[715,570],[600,505],[505,430],[390,490],[265,565],[135,500],[90,380],[155,280],[100,170],[235,110],[350,75]]
 },
 {
-name:"Jungle Run",kind:"jungle",roadWidth:116,grass:"#174b35",road:"#3d4d4a",border:"#c5e0a0",accent:"#69ffd0",movingHazards:true,boostRings:true,
+name:"Jungle Run",kind:"jungle",roadWidth:116,grass:"#174b35",road:"#3d4d4a",border:"#c5e0a0",accent:"#69ffd0",movingHazards:true,boostRings:true,patrolEnemy:true,rampFractions:[0.42],
 points:[[445,70],[580,85],[710,145],[830,235],[860,350],[780,430],[855,530],[720,565],[600,510],[490,440],[370,520],[230,565],[105,470],[95,350],[160,260],[90,165],[225,105],[340,75]]
 },
 {
@@ -540,9 +540,10 @@ function distanceToOpenPath(x,y,points) {
 function activeTrackRouteOffset(width){return width*1.05;}
 
 function generateTrack(def,index) {
+  const mapExpansion=def.isCustom?1:1.08;
   const points=def.points.map(p=>({
-    x:p[0]*WORLD_SCALE,
-    y:p[1]*WORLD_SCALE
+    x:p[0]*mapExpansion*WORLD_SCALE,
+    y:p[1]*mapExpansion*WORLD_SCALE
   }));
 
   const samples=[];
@@ -593,6 +594,20 @@ function generateTrack(def,index) {
       return createGate(samples,best,"BOOST");
     })
     :[0.22,0.50,0.76].map(fraction=>createGate(samples,Math.floor(samples.length*fraction),"BOOST"));
+
+  const ramps=(def.rampFractions||[]).map((fraction,i)=>({
+    ...createGate(samples,Math.floor(samples.length*fraction),"RAMP"),
+    id:i,active:true
+  }));
+
+  const enemies=def.patrolEnemy?(()=>{
+    const gate=createGate(samples,Math.floor(samples.length*0.57),"DRONE");
+    return [{
+      x:gate.x,y:gate.y,homeX:gate.x,homeY:gate.y,
+      nx:gate.nx,ny:gate.ny,range:def.roadWidth*0.34,
+      phase:0.8,type:"patrolDrone"
+    }];
+  })():[];
 
   const coins=[
     0.08,0.36,0.63,0.90
@@ -653,7 +668,9 @@ function generateTrack(def,index) {
       return {x:p.x-dy/len*side*(def.roadWidth/2+10)*WORLD_SCALE,y:p.y+dx/len*side*(def.roadWidth/2+10)*WORLD_SCALE};
     })}));
   });
-  const shortcuts=def.secretTunnel?createSecretShortcuts(samples,def.roadWidth):[];
+  const shortcuts=def.secretTunnel
+    ?createSecretShortcuts(samples,def.roadWidth).map(route=>({...route,tunnel:true}))
+    :[];
 
   // Optional side routes branch away from the main circuit and rejoin it.
   const splitRoutes=(def.multiRoute||def.secretTunnel)?[0,1,2].map((routeIndex)=>{
@@ -668,7 +685,7 @@ function generateTrack(def,index) {
       const offset=Math.sin(j/18*Math.PI)*activeTrackRouteOffset(def.roadWidth)*(def.secretTunnel?1.35:0.9);
       points.push({x:p.x-ty*offset*side,y:p.y+tx*offset*side});
     }
-    return {points,width:Math.max(58,def.roadWidth*.62),name:def.secretTunnel?"Secret tunnel":"Alternate route",active:true,split:true};
+    return {points,width:Math.max(58,def.roadWidth*.62),name:def.secretTunnel?"Secret tunnel":"Alternate route",active:true,split:true,tunnel:!!def.secretTunnel};
   }):[];
   shortcuts.push(...splitRoutes);
 
@@ -679,6 +696,8 @@ function generateTrack(def,index) {
     checkpointGates,
     finishGate,
     boostPads,
+    ramps,
+    enemies,
     coins,
     obstacles:obstacles.map((o,i)=>({...o,moving:!!def.movingHazards&&i%3===0,homeX:o.x,homeY:o.y,movePhase:i*1.7,moveRange:40+i%2*22})),
     railings,
@@ -881,6 +900,10 @@ function makeCar(id,slot,color,isBot=false) {
     boostPadCooldown:0,
     grassPenaltyTimer:0,
     obstacleCooldown:0,
+    airTimer:0,
+    airHeight:0,
+    rampCooldown:0,
+    enemyCooldown:0,
 
     onRoad:true,
     input:{},
