@@ -454,8 +454,11 @@ function createCornerRailings(samples,roadWidth,tunnels=[]) {
       const length=Math.hypot(dx,dy);
       if(length<0.01)continue;
       const nx=-dy/length*side,ny=dx/length*side;
-      const tunnelEntrance=tunnels.some(t=>t.tunnel&&t.tunnelSide===side&&i>=t.entryIndex-3&&i<=t.exitIndex+3);
-      if(tunnelEntrance)continue;
+      const tunnelOpening=tunnels.some(t=>
+        (side===t.tunnelSide&&i>=t.entryRailStartIndex&&i<=t.entryRailEndIndex)||
+        (i>=t.exitRailStartIndex&&i<=t.exitRailEndIndex)
+      );
+      if(tunnelOpening)continue;
       segments.push({
         index:i,side,
         a:{x:a.x+nx*offset,y:a.y+ny*offset},
@@ -496,41 +499,107 @@ function createCornerRailings(samples,roadWidth,tunnels=[]) {
   return rails;
 }
 function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
-  const count=surfaceSamples.length,entryIndex=Math.floor(count*0.32),exitIndex=Math.floor(count*0.405);
-  const surfaceEntry=createGate(surfaceSamples,entryIndex,"TUNNEL");
-  const surfaceExit=createGate(surfaceSamples,exitIndex,"SURFACE");
-  // A separate open course: a long chain of bends on its own lower level.
+  const count=surfaceSamples.length;
+  const entryIndex=Math.floor(count*0.31);
+  const exitIndex=Math.floor(count*0.92);
+  const surfaceEntry=createGate(surfaceSamples,entryIndex,"CAVE ENTRY");
+  const surfaceExit=createGate(surfaceSamples,exitIndex,"CAVE EXIT");
+  const tangentAt=index=>{
+    const before=surfaceSamples[Math.max(0,index-4)];
+    const after=surfaceSamples[Math.min(count-1,index+4)];
+    const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
+    return {tx:dx/len,ty:dy/len,nx:-dy/len,ny:dx/len};
+  };
+
+  // Choose whichever side has more map space for the turn-off lane.
+  const startIndex=Math.max(0,entryIndex-12);
+  const endIndex=Math.min(count-1,entryIndex+14);
+  let branch=null;
+  for(const side of [-1,1]) {
+    const startFrame=tangentAt(startIndex),endFrame=tangentAt(endIndex);
+    const start=surfaceSamples[startIndex],end=surfaceSamples[endIndex];
+    const p0={
+      x:start.x+startFrame.nx*side*roadWidth*0.22,
+      y:start.y+startFrame.ny*side*roadWidth*0.22
+    };
+    const p3={
+      x:end.x+endFrame.nx*side*roadWidth*2.55,
+      y:end.y+endFrame.ny*side*roadWidth*2.55
+    };
+    const chord=Math.hypot(p3.x-p0.x,p3.y-p0.y);
+    const c1={x:p0.x+startFrame.tx*chord*0.46,y:p0.y+startFrame.ty*chord*0.46};
+    const c2={
+      x:p3.x-endFrame.tx*chord*0.34+endFrame.nx*side*chord*0.18,
+      y:p3.y-endFrame.ty*chord*0.34+endFrame.ny*side*chord*0.18
+    };
+    const points=[];
+    for(let j=0;j<=42;j++) {
+      const t=j/42,u=1-t;
+      points.push({
+        x:u*u*u*p0.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*p3.x,
+        y:u*u*u*p0.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*p3.y
+      });
+    }
+    const margin=Math.min(p3.x,p3.y,WORLD_WIDTH-p3.x,WORLD_HEIGHT-p3.y);
+    if(!branch||margin>branch.margin)branch={side,points,margin};
+  }
+
+  const entrancePath=branch.points;
+  const entranceTangent=(()=>{
+    const a=entrancePath[entrancePath.length-3],b=entrancePath[entrancePath.length-1];
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+    return {x:dx/len,y:dy/len};
+  })();
+
+  // Long independent cave course with four checkpoint alternatives (CP3-CP6).
   const layout=kind==="snow"
-    ?[[135,340],[220,220],[355,210],[470,320],[545,490],[660,560],[785,490],[845,350],[930,325]]
-    :[[140,500],[205,390],[310,325],[430,365],[495,505],[600,565],[735,495],[790,370],[920,310]];
+    ?[[115,500],[185,385],[315,310],[455,355],[565,475],[690,535],[820,470],[875,350],[805,235],[675,190],[545,235],[440,330],[315,285],[200,355],[150,455],[235,550],[385,590],[535,535],[690,430],[830,380],[925,445]]
+    :[[125,520],[195,405],[320,340],[455,395],[555,520],[680,560],[810,500],[875,380],[815,260],[700,205],[565,225],[450,305],[325,260],[210,325],[160,430],[245,540],[390,590],[535,545],[675,445],[820,390],[930,435]];
   const points=layout.map(p=>({x:p[0]*WORLD_SCALE*1.08,y:p[1]*WORLD_SCALE*1.08}));
   const samples=[],steps=18;
-  for(let i=0;i<points.length-1;i++){
+  for(let i=0;i<points.length-1;i++) {
     const p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];
     for(let j=0;j<steps;j++)samples.push(catmullRom(p0,p1,p2,p3,j/steps));
   }
   samples.push({...points[points.length-1]});
-  const railOffset=roadWidth/2+13;
-  const rails=[-1,1].map(side=>({side,points:samples.map((p,i)=>{
-    const before=samples[Math.max(0,i-1)],after=samples[Math.min(samples.length-1,i+1)];
-    const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
-    return {x:p.x-dy/len*side*railOffset,y:p.y+dx/len*side*railOffset};
-  })}));
+
+  const tunnelWidth=Math.max(88,roadWidth*0.98);
+  const railOffset=tunnelWidth/2+13;
+  const rails=[-1,1].map(side=>({
+    side,
+    points:samples.map((p,i)=>{
+      const before=samples[Math.max(0,i-1)],after=samples[Math.min(samples.length-1,i+1)];
+      const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
+      return {x:p.x-dy/len*side*railOffset,y:p.y+dx/len*side*railOffset};
+    })
+  }));
+
   const rocks=[];
-  for(let x=45;x<WORLD_WIDTH-35;x+=96)for(let y=45;y<WORLD_HEIGHT-35;y+=90){
+  for(let x=45;x<WORLD_WIDTH-35;x+=96)for(let y=45;y<WORLD_HEIGHT-35;y+=90) {
     const seed=Math.abs(Math.sin(x*17.17+y*31.73+(kind==="snow"?91:27)));
-    if(seed<0.58||distanceToOpenPath(x,y,samples)<roadWidth/2+52)continue;
+    if(seed<0.58||distanceToOpenPath(x,y,samples)<tunnelWidth/2+52)continue;
     rocks.push({x,y,size:12+seed*22,seed});
   }
-  const checkpointGates=[{
-    ...createGate(samples,Math.floor(samples.length*0.54),"CP3 • UNDERGROUND"),
-    checkpointIndex:2
-  }];
+
+  const checkpointGates=[0.17,0.39,0.62,0.84].map((fraction,i)=>({
+    ...createGate(samples,Math.floor(samples.length*fraction),"CP"+(i+3)+" • UNDERGROUND"),
+    checkpointIndex:i+2,
+    width:tunnelWidth
+  }));
+
   return {
     name:kind==="snow"?"Crystal Underway":"Ancient Underpass",
-    kind,samples,width:roadWidth,rails,rocks,entryIndex,exitIndex,
-    surfaceEntry,surfaceExit,exitPosition:surfaceSamples[Math.min(count-1,exitIndex+3)],
-    checkpointGates
+    kind,samples,width:tunnelWidth,rails,rocks,
+    entryIndex,exitIndex,surfaceEntry,surfaceExit,
+    entrancePath,entranceWidth:roadWidth*0.94,
+    tunnelSide:branch.side,
+    entryRailStartIndex:startIndex-2,
+    entryRailEndIndex:endIndex+2,
+    exitRailStartIndex:exitIndex-4,
+    exitRailEndIndex:exitIndex+4,
+    exitPosition:surfaceSamples[Math.min(count-1,exitIndex+3)],
+    checkpointGates,
+    entranceTangent
   };
 }
 
@@ -659,7 +728,7 @@ function generateTrack(def,index) {
 
   const underground=def.secretTunnel?createUndergroundLevel(samples,def.roadWidth,def.kind):null;
   const shortcuts=[];
-  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth);
+  const railings=def.isCustom?[]:createCornerRailings(samples,def.roadWidth,underground?[underground]:[]);
   const placedWalls=(def.editorWallSections||[]).flatMap(w=>{
     const first=w.segment*16,sides=w.side==="both"?[-1,1]:[w.side==="left"?-1:1];
     return sides.map(side=>({points:Array.from({length:17},(_,j)=>{
@@ -905,8 +974,6 @@ function makeCar(id,slot,color,isBot=false) {
     enemyCooldown:0,
     layer:"surface",
     tunnelProgress:0,
-    enterTunnelWasDown:false,
-
     onRoad:true,
     input:{},
     resetWasDown:false
