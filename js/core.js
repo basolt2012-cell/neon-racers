@@ -511,36 +511,40 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     return {tx:dx/len,ty:dy/len,nx:-dy/len,ny:dx/len};
   };
 
-  // Choose whichever side has more map space for the turn-off lane.
-  const startIndex=Math.max(0,entryIndex-12);
-  const endIndex=Math.min(count-1,entryIndex+14);
+  // A true Y fork: the entrance begins on the racing line, keeps moving
+  // forward, then peels smoothly to one side. Its mouth points along the
+  // direction of travel instead of curling back toward the surface road.
+  const startIndex=Math.max(0,entryIndex-9);
+  const endIndex=Math.min(count-1,entryIndex+17);
   let branch=null;
   for(const side of [-1,1]) {
     const startFrame=tangentAt(startIndex),endFrame=tangentAt(endIndex);
     const start=surfaceSamples[startIndex],end=surfaceSamples[endIndex];
-    const p0={
-      x:start.x+startFrame.nx*side*roadWidth*0.22,
-      y:start.y+startFrame.ny*side*roadWidth*0.22
-    };
+    const p0={x:start.x,y:start.y};
     const p3={
-      x:end.x+endFrame.nx*side*roadWidth*3.5,
-      y:end.y+endFrame.ny*side*roadWidth*3.5
+      x:end.x+endFrame.nx*side*roadWidth*2.65,
+      y:end.y+endFrame.ny*side*roadWidth*2.65
     };
     const chord=Math.hypot(p3.x-p0.x,p3.y-p0.y);
-    const c1={x:p0.x+startFrame.tx*chord*0.46,y:p0.y+startFrame.ty*chord*0.46};
+    const c1={
+      x:p0.x+startFrame.tx*chord*0.39+startFrame.nx*side*chord*0.025,
+      y:p0.y+startFrame.ty*chord*0.39+startFrame.ny*side*chord*0.025
+    };
+    // Subtracting the outward normal here makes the final tangent point
+    // forward and away from the main road, not back toward it.
     const c2={
-      x:p3.x-endFrame.tx*chord*0.34+endFrame.nx*side*chord*0.18,
-      y:p3.y-endFrame.ty*chord*0.34+endFrame.ny*side*chord*0.18
+      x:p3.x-endFrame.tx*chord*0.34-endFrame.nx*side*chord*0.11,
+      y:p3.y-endFrame.ty*chord*0.34-endFrame.ny*side*chord*0.11
     };
     const points=[];
-    for(let j=0;j<=42;j++) {
-      const t=j/42,u=1-t;
+    for(let j=0;j<=48;j++) {
+      const t=j/48,u=1-t;
       points.push({
         x:u*u*u*p0.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*p3.x,
         y:u*u*u*p0.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*p3.y
       });
     }
-    const margin=Math.min(p3.x,p3.y,WORLD_WIDTH-p3.x,WORLD_HEIGHT-p3.y);
+    const margin=points.reduce((best,p)=>Math.min(best,p.x,p.y,WORLD_WIDTH-p.x,WORLD_HEIGHT-p.y),Infinity);
     if(!branch||margin>branch.margin)branch={side,points,margin};
   }
 
@@ -591,7 +595,7 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     name:kind==="snow"?"Crystal Underway":"Ancient Underpass",
     kind,samples,width:tunnelWidth,rails,rocks,
     entryIndex,exitIndex,surfaceEntry,surfaceExit,
-    entrancePath,entranceWidth:roadWidth*0.94,
+    entrancePath,entranceWidth:roadWidth*1.04,
     tunnelSide:branch.side,
     entryRailStartIndex:startIndex-2,
     entryRailEndIndex:endIndex+2,
