@@ -321,6 +321,7 @@ canvas {
   <div id="preRacePanel" style="display:none">
     <h2 id="preRaceTitle">WAITING TO START</h2>
     <p id="preRaceStatus">Waiting for the host to start the race.</p>
+    <div id="countdownDisplay" aria-live="assertive"></div>
     <button id="startRaceButton" onclick="hostStartRace()" style="display:none">Start Race</button>
   </div>
 
@@ -1546,6 +1547,7 @@ function beginRaceCountdown() {
   countdownUntil=performance.now()+5000;
   document.getElementById("preRaceTitle").textContent="GET READY!";
   document.getElementById("preRaceStatus").textContent="Race starts in 5 seconds...";
+  document.getElementById("countdownDisplay").textContent="5";
 }
 
 function hostStartRace() {
@@ -1566,6 +1568,7 @@ function finishRaceCountdown() {
     cars[id].lapStartTime=startedAt;
   }
   document.getElementById("preRacePanel").style.display="none";
+  document.getElementById("countdownDisplay").textContent="";
   document.getElementById("startRaceButton").disabled=false;
 }
 
@@ -3208,7 +3211,11 @@ function draw() {
 function gameLoop() {
   if(!gameRunning) return;
 
-  if(countdownActive&&performance.now()>=countdownUntil) finishRaceCountdown();
+  if(countdownActive) {
+    const remaining=Math.max(0,Math.ceil((countdownUntil-performance.now())/1000));
+    document.getElementById("countdownDisplay").textContent=String(remaining);
+    if(performance.now()>=countdownUntil) finishRaceCountdown();
+  }
   if(!paused&&raceStarted) {
     update();
   }
