@@ -735,7 +735,7 @@ function createCornerRailings(samples,roadWidth) {
     const bend=Math.abs(Math.atan2(cross,dot));
 
     // Straight sections remain open; tighter corners receive guardrails.
-    if(bend<0.085) continue;
+    if(bend<0.20) continue;
 
     const start=samples[(i-2+count)%count];
     const end=samples[(i+2)%count];
@@ -1064,6 +1064,7 @@ function makeCar(id,slot,color,isBot=false) {
     boostPadCooldown:0,
     grassPenaltyTimer:0,
     obstacleCooldown:0,
+    railingCooldown:0,
 
     onRoad:true,
     input:{},
@@ -2054,7 +2055,9 @@ function updateCar(car,input) {
   car.y=Math.max(12,Math.min(WORLD_HEIGHT-12,car.y));
 
   if(car.obstacleCooldown>0) car.obstacleCooldown--;
-  if(hitObstacle(car)) {
+  if(car.railingCooldown>0) car.railingCooldown--;
+
+  if(!hitCornerRailing(car,oldX,oldY)&&hitObstacle(car)) {
     car.x=oldX;
     car.y=oldY;
   }
@@ -2431,9 +2434,7 @@ function drawTrack() {
   drawBoostPads();
   drawCoins();
 
-  ctx.fillStyle="white";
-  ctx.font="bold 17px Arial";
-  ctx.fillText(activeTrack.name,20,28);
+
 }
 
 /* ======================================================
@@ -2551,6 +2552,23 @@ function drawObstacles() {
     }
     ctx.restore();
   }
+}
+
+function hitCornerRailing(car,oldX,oldY) {
+  if(car.railingCooldown>0) return false;
+  for(const rail of activeTrack.railings||[]) {
+    const distance=pointSegmentDistance(
+      car.x,car.y,rail.x1,rail.y1,rail.x2,rail.y2
+    );
+    if(distance<CAR_WIDTH/2+4) {
+      car.x=oldX;
+      car.y=oldY;
+      car.v*=0.42;
+      car.railingCooldown=8;
+      return true;
+    }
+  }
+  return false;
 }
 
 function hitObstacle(car) {
@@ -2924,6 +2942,14 @@ function draw() {
   ctx.restore();
 
   // These HUD elements stay fixed while the world scrolls.
+  ctx.save();
+  ctx.fillStyle="white";
+  ctx.font="bold 17px Arial";
+  ctx.shadowColor="#000000";
+  ctx.shadowBlur=5;
+  ctx.fillText(activeTrack.name,18,25);
+  ctx.restore();
+
   drawMiniMap();
   drawFinishMessage();
 
