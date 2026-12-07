@@ -1463,7 +1463,13 @@ function joinGame(codeOverride) {
       if(data.type==="trackChange") {
         cars={}; remoteTargets={};
         setTrack(data.track);
+        raceStarted=false;
+        countdownActive=false;
         document.getElementById("finishPanel").style.display="none";
+        document.getElementById("preRacePanel").style.display="block";
+        document.getElementById("preRaceTitle").textContent="WAITING FOR HOST";
+        document.getElementById("countdownDisplay").textContent="";
+        updatePreRacePanel();
       }
 
       if(data.type==="state") {
@@ -3243,7 +3249,14 @@ function beginNextRace() {
   setTrack(nextIndex);
   resetCarsForTrack();
   paused=false;
+  raceStarted=false;
+  countdownActive=false;
   document.getElementById("finishPanel").style.display="none";
+  document.getElementById("preRacePanel").style.display="block";
+  document.getElementById("preRaceTitle").textContent=hostMode?"RACE LOBBY":"GET READY!";
+  document.getElementById("countdownDisplay").textContent="";
+  updatePreRacePanel();
+  if(soloMode) beginRaceCountdown();
   if(hostMode) {
     for(const id in connections) {
       if(connections[id]?.open) connections[id].send({type:"trackChange",track:nextIndex});
