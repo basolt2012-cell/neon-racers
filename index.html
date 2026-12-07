@@ -367,6 +367,14 @@ const ctx=canvas.getContext("2d");
 const WIDTH=canvas.width;
 const HEIGHT=canvas.height;
 
+// The maps are larger than the visible screen; the camera follows the player.
+const WORLD_SCALE=1.55;
+const WORLD_WIDTH=Math.round(WIDTH*WORLD_SCALE);
+const WORLD_HEIGHT=Math.round(HEIGHT*WORLD_SCALE);
+let cameraX=0;
+let cameraY=0;
+let cameraReady=false;
+
 const TOTAL_LAPS=3;
 const CAR_WIDTH=14;
 const CAR_LENGTH=28;
@@ -677,8 +685,8 @@ function createGate(samples,index,label) {
 function createTrackDecorations(track) {
   const result=[];
 
-  for(let x=35;x<WIDTH-25;x+=72) {
-    for(let y=35;y<HEIGHT-25;y+=72) {
+  for(let x=35;x<WORLD_WIDTH-25;x+=82) {
+    for(let y=35;y<WORLD_HEIGHT-25;y+=82) {
       const seed=Math.abs(
         Math.sin(
           x*12.9898+
@@ -706,10 +714,59 @@ function createTrackDecorations(track) {
   return result;
 }
 
+function createCornerRailings(samples,roadWidth) {
+  const rails=[];
+  const count=samples.length;
+
+  for(let i=5;i<count-5;i+=3) {
+    const before=samples[(i-5+count)%count];
+    const current=samples[i];
+    const after=samples[(i+5)%count];
+
+    const ax=current.x-before.x;
+    const ay=current.y-before.y;
+    const bx=after.x-current.x;
+    const by=after.y-current.y;
+
+    const aLength=Math.hypot(ax,ay)||1;
+    const bLength=Math.hypot(bx,by)||1;
+    const dot=(ax*bx+ay*by)/(aLength*bLength);
+    const cross=(ax*by-ay*bx)/(aLength*bLength);
+    const bend=Math.abs(Math.atan2(cross,dot));
+
+    // Straight sections remain open; tighter corners receive guardrails.
+    if(bend<0.085) continue;
+
+    const start=samples[(i-2+count)%count];
+    const end=samples[(i+2)%count];
+    let tx=end.x-start.x;
+    let ty=end.y-start.y;
+    const length=Math.hypot(tx,ty)||1;
+    tx/=length;
+    ty/=length;
+
+    const nx=-ty;
+    const ny=tx;
+    const offset=roadWidth/2+7;
+
+    for(const side of [-1,1]) {
+      rails.push({
+        x1:start.x+nx*side*offset,
+        y1:start.y+ny*side*offset,
+        x2:end.x+nx*side*offset,
+        y2:end.y+ny*side*offset,
+        side
+      });
+    }
+  }
+
+  return rails;
+}
+
 function generateTrack(def,index) {
   const points=def.points.map(p=>({
-    x:p[0],
-    y:p[1]
+    x:p[0]*WORLD_SCALE,
+    y:p[1]*WORLD_SCALE
   }));
 
   const samples=[];
@@ -794,7 +851,7 @@ function generateTrack(def,index) {
     const obstacleY=p.y+ny*side*offset;
 
     // Skip objects that would sit outside the visible canvas.
-    if(obstacleX<18||obstacleX>WIDTH-18||obstacleY<18||obstacleY>HEIGHT-18) {
+    if(obstacleX<18||obstacleX>WORLD_WIDTH-18||obstacleY<18||obstacleY>WORLD_HEIGHT-18) {
       return null;
     }
 
@@ -807,6 +864,8 @@ function generateTrack(def,index) {
     };
   }).filter(Boolean);
 
+  const railings=createCornerRailings(samples,def.roadWidth);
+
   const track={
     ...def,
     index,
@@ -816,6 +875,7 @@ function generateTrack(def,index) {
     boostPads,
     coins,
     obstacles,
+    railings,
     decorations:[]
   };
 
@@ -826,6 +886,7 @@ function generateTrack(def,index) {
 
 function setTrack(index) {
   selectedTrack=index;
+  cameraReady=false;
   activeTrack=generateTrack(trackDefinitions[index],index);
   const trackSelect=document.getElementById("trackSelect");
   if(trackSelect) trackSelect.value=String(index);
@@ -1912,7 +1973,7 @@ function updateCar(car,input) {
 
   // Coasting.
   else if(!input.up) {
-    car.v*=car.onRoad?0.998:0.995;
+    car.v*=car.onRoad?0.998:0.988;
   }
 
   // Gradual nitro push towards target speed.
@@ -1971,13 +2032,10 @@ function updateCar(car,input) {
   }
 
   // Keep the original low drift grip.
-  let grip=drifting
+  // Steering and drift grip stay exactly the same on road and grass.
+  const grip=drifting
     ?DRIFT_GRIP
     :NORMAL_GRIP;
-
-  if(!car.onRoad) {
-    grip=0.16;
-  }
 
   car.dx+=(targetX-car.dx)*grip;
   car.dy+=(targetY-car.dy)*grip;
@@ -1992,8 +2050,8 @@ function updateCar(car,input) {
   car.x+=car.dx*car.v;
   car.y+=car.dy*car.v;
 
-  car.x=Math.max(12,Math.min(WIDTH-12,car.x));
-  car.y=Math.max(12,Math.min(HEIGHT-12,car.y));
+  car.x=Math.max(12,Math.min(WORLD_WIDTH-12,car.x));
+  car.y=Math.max(12,Math.min(WORLD_HEIGHT-12,car.y));
 
   if(car.obstacleCooldown>0) car.obstacleCooldown--;
   if(hitObstacle(car)) {
@@ -2336,7 +2394,7 @@ function drawTrackPath() {
 
 function drawTrack() {
   ctx.fillStyle=activeTrack.grass;
-  ctx.fillRect(0,0,WIDTH,HEIGHT);
+  ctx.fillRect(0,0,WORLD_WIDTH,WORLD_HEIGHT);
 
   drawDecorations();
 
@@ -2357,6 +2415,8 @@ function drawTrack() {
   ctx.strokeStyle=activeTrack.road;
   ctx.lineWidth=activeTrack.roadWidth;
   ctx.stroke();
+
+  drawCornerRailings();
 
   drawTrackPath();
   ctx.strokeStyle="#f1d56d";
@@ -2418,6 +2478,48 @@ function drawOneGate(gate,color,label,alpha=1) {
     gate.x+gate.nx*(half-12),
     gate.y+gate.ny*(half-12)-8
   );
+
+  ctx.restore();
+}
+
+function drawCornerRailings() {
+  const rails=activeTrack.railings||[];
+  if(!rails.length) return;
+
+  ctx.save();
+  ctx.lineCap="round";
+  ctx.lineJoin="round";
+
+  // Dark support beam and bright top rail.
+  for(const rail of rails) {
+    ctx.strokeStyle="#131c29";
+    ctx.lineWidth=11;
+    ctx.beginPath();
+    ctx.moveTo(rail.x1,rail.y1);
+    ctx.lineTo(rail.x2,rail.y2);
+    ctx.stroke();
+
+    ctx.strokeStyle="#b9c9d8";
+    ctx.lineWidth=5;
+    ctx.beginPath();
+    ctx.moveTo(rail.x1,rail.y1-1);
+    ctx.lineTo(rail.x2,rail.y2-1);
+    ctx.stroke();
+
+    ctx.strokeStyle=activeTrack.accent;
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(rail.x1,rail.y1-3);
+    ctx.lineTo(rail.x2,rail.y2-3);
+    ctx.stroke();
+
+    // Short end posts make the barrier read as a roadside railing.
+    ctx.fillStyle="#d9e5ee";
+    ctx.beginPath();
+    ctx.arc(rail.x1,rail.y1,3.2,0,Math.PI*2);
+    ctx.arc(rail.x2,rail.y2,3.2,0,Math.PI*2);
+    ctx.fill();
+  }
 
   ctx.restore();
 }
@@ -2678,61 +2780,40 @@ function drawEffects() {
 ====================================================== */
 
 function drawMiniMap() {
-  const x=820;
-  const y=25;
-  const scale=0.145;
-
-  const w=145;
-  const h=95;
+  const scale=Math.min(0.105,150/WORLD_WIDTH,98/WORLD_HEIGHT);
+  const x=WIDTH-174;
+  const y=20;
+  const w=WORLD_WIDTH*scale;
+  const h=WORLD_HEIGHT*scale;
 
   ctx.save();
-
   ctx.fillStyle="rgba(5,12,25,0.86)";
   ctx.fillRect(x-7,y-7,w+14,h+14);
-
   ctx.strokeStyle=activeTrack.accent;
   ctx.lineWidth=1;
   ctx.strokeRect(x-7,y-7,w+14,h+14);
 
   ctx.beginPath();
-
   for(let i=0;i<activeTrack.samples.length;i++) {
     const p=activeTrack.samples[i];
-
     const px=x+p.x*scale;
     const py=y+p.y*scale;
-
-    if(i===0) {
-      ctx.moveTo(px,py);
-    } else {
-      ctx.lineTo(px,py);
-    }
+    if(i===0) ctx.moveTo(px,py);
+    else ctx.lineTo(px,py);
   }
-
   ctx.closePath();
-
   ctx.strokeStyle="#9baabb";
-  ctx.lineWidth=6;
+  ctx.lineWidth=5;
   ctx.stroke();
-
   ctx.strokeStyle="#38495c";
-  ctx.lineWidth=4;
+  ctx.lineWidth=3;
   ctx.stroke();
 
   for(const id in cars) {
     const car=cars[id];
-
     ctx.fillStyle=car.color;
-
     ctx.beginPath();
-    ctx.arc(
-      x+car.x*scale,
-      y+car.y*scale,
-      3,
-      0,
-      Math.PI*2
-    );
-
+    ctx.arc(x+car.x*scale,y+car.y*scale,2.5,0,Math.PI*2);
     ctx.fill();
   }
 
@@ -2804,7 +2885,35 @@ function drawFinishMessage() {
    28. MAIN DRAW
 ====================================================== */
 
+function updateCamera() {
+  const car=cars[myId];
+  if(!car) return;
+
+  const targetX=Math.max(
+    WIDTH-WORLD_WIDTH,
+    Math.min(0,WIDTH/2-car.x)
+  );
+  const targetY=Math.max(
+    HEIGHT-WORLD_HEIGHT,
+    Math.min(0,HEIGHT/2-car.y)
+  );
+
+  if(!cameraReady) {
+    cameraX=targetX;
+    cameraY=targetY;
+    cameraReady=true;
+  } else {
+    cameraX+=(targetX-cameraX)*0.16;
+    cameraY+=(targetY-cameraY)*0.16;
+  }
+}
+
 function draw() {
+  updateCamera();
+
+  ctx.save();
+  ctx.translate(cameraX,cameraY);
+
   drawTrack();
   drawEffects();
 
@@ -2812,6 +2921,9 @@ function draw() {
     drawCar(cars[id]);
   }
 
+  ctx.restore();
+
+  // These HUD elements stay fixed while the world scrolls.
   drawMiniMap();
   drawFinishMessage();
 
