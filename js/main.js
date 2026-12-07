@@ -12,13 +12,13 @@ const mapDescriptions=[
   "A twisting forest course surrounded by dense twilight trees.",
   "A volcanic circuit with dark rock formations and glowing lava colours.",
   "A futuristic industrial course with tight turns and glowing structures.",
-  "Floating platforms, magnetic bends and glowing boost rings.",
-  "Lava rivers, shifting bridges and moving hazards.",
-  "A neon city circuit with teleport pads and alternate rooftop routes.",
-  "Ancient jungle ruins with hidden passages and branching routes.",
-  "Crystal tunnels with low-gravity handling and secret passages.",
-  "A jungle course with moving hazards, waterfalls and boost rings.",
-  "A low-gravity circuit with magnetic bends and three route choices."
+  "A larger industrial course with magnetic bends and a launch ramp.",
+  "A wide volcanic route with moving hazards and a jump over the lava.",
+  "A sprawling neon city with rooftop routes, a patrol drone and a ramp.",
+  "Ancient ruins with branching underground passages.",
+  "Crystal caverns with low-gravity corners and hidden tunnels.",
+  "A broad jungle course with roaming drones, moving hazards and a jump.",
+  "A wide low-gravity circuit with magnetic bends and three route choices."
 ];
 
 
