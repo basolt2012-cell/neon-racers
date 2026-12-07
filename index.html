@@ -28,6 +28,12 @@ h1 {
 h2 { color:#00eaff; }
 
 #menu { padding:14px; }
+#mapEditor { max-width:1060px; margin:18px auto; padding:14px; background:#101b2c; border:1px solid #00eaff; border-radius:12px; }
+#mapEditor canvas { display:block; width:100%; height:auto; border:1px solid #49627c; border-radius:8px; background:#123b35; touch-action:manipulation; cursor:crosshair; }
+.editorControls { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:9px; margin:10px 0; }
+.editorControls label { color:#b9c9dc; font-size:13px; }
+.editorControls input,.editorControls select { width:auto; max-width:100%; }
+#editorHelp { color:#b9c9dc; font-size:13px; }
 .lobby { max-width:620px; margin:16px auto; padding:16px; text-align:left; background:#101b2c; border:1px solid #25465e; border-radius:12px; }
 .lobby h3 { color:#00eaff; text-align:center; margin-top:0; }
 .lobbySection { padding:10px 0; border-top:1px solid #25465e; }
@@ -272,6 +278,28 @@ canvas {
   <br>
   <button onclick="soloGame()">Solo Race</button>
   <button onclick="openMultiplayerLobby()">Multiplayer</button>
+  <button onclick="openMapEditor()">MAP EDITOR</button>
+
+  <div id="mapEditor" style="display:none">
+    <h2>MAP EDITOR</h2>
+    <p id="editorHelp">Tap or click the canvas to place track points in order. Add at least 6 points to make a loop.</p>
+    <canvas id="editorCanvas" width="1000" height="650" aria-label="Map editor drawing area"></canvas>
+    <div class="editorControls">
+      <label>Map name <input id="editorName" maxlength="24" value="My Custom Track"></label>
+      <label>Theme <select id="editorTheme"><option value="forest">Forest</option><option value="desert">Desert</option><option value="city">City</option><option value="snow">Snow</option><option value="harbor">Harbor</option><option value="jungle">Jungle</option><option value="volcano">Volcano</option><option value="industrial">Industrial</option></select></label>
+      <label>Road width <input id="editorRoadWidth" type="range" min="70" max="180" step="2" value="116"></label>
+      <span id="editorPointCount">0 points</span>
+    </div>
+    <div class="editorControls">
+      <button onclick="undoEditorPoint()">Undo point</button>
+      <button onclick="clearEditorPoints()">Clear</button>
+      <button onclick="loadEditorExample()">Example oval</button>
+      <button onclick="saveCustomMap()">Save map</button>
+      <button onclick="testCustomMap()">Test drive</button>
+      <button onclick="closeMapEditor()">Close editor</button>
+    </div>
+    <p class="small">Your saved custom map stays in this browser on this device. You can edit it again whenever you return.</p>
+  </div>
 
   <div id="multiplayerLobby" class="lobby" style="display:none">
     <h3>NEON RACERS MULTIPLAYER</h3>
@@ -602,6 +630,15 @@ const trackDefinitions=[
 }
 
 ];
+
+// Restore the locally saved custom track, if this browser has one.
+try {
+  const saved=localStorage.getItem("neonRacersCustomTrack");
+  if(saved) {
+    const custom=JSON.parse(saved);
+    if(custom&&Array.isArray(custom.points)&&custom.points.length>=6) trackDefinitions.push(custom);
+  }
+} catch(error) {}
 
 /* ======================================================
    3. GEOMETRY
@@ -1374,6 +1411,7 @@ function hostGame() {
           type:"welcome",
           id,
           track:selectedTrack,
+          trackDefinition:selectedTrack>=9?trackDefinitions[selectedTrack]:null,
           roomCode:currentRoomCode,
           raceStarted
         });
@@ -1432,6 +1470,7 @@ function joinGame(codeOverride) {
     myConnection.on("data",data=>{
       if(data.type==="welcome") {
         myId=data.id;
+        if(data.trackDefinition) installRemoteTrack(data.track,data.trackDefinition);
         remoteTargets={};
         lastRemoteFrameTime=performance.now();
         setTrack(data.track);
@@ -1462,6 +1501,7 @@ function joinGame(codeOverride) {
 
       if(data.type==="trackChange") {
         cars={}; remoteTargets={};
+        if(data.trackDefinition) installRemoteTrack(data.track,data.trackDefinition);
         setTrack(data.track);
         raceStarted=false;
         countdownActive=false;
@@ -3259,7 +3299,7 @@ function beginNextRace() {
   if(soloMode) beginRaceCountdown();
   if(hostMode) {
     for(const id in connections) {
-      if(connections[id]?.open) connections[id].send({type:"trackChange",track:nextIndex});
+      if(connections[id]?.open) connections[id].send({type:"trackChange",track:nextIndex,trackDefinition:nextIndex>=9?trackDefinitions[nextIndex]:null});
     }
     updateRoomListing();
   }
