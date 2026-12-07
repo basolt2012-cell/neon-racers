@@ -1,0 +1,270 @@
+
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  background:#080d18;
+  color:white;
+  font-family:Arial,sans-serif;
+  text-align:center;
+}
+
+h1 {
+  color:#00eaff;
+  text-shadow:0 0 15px #00eaff;
+  letter-spacing:3px;
+  margin:16px 0;
+}
+
+h2 { color:#00eaff; }
+
+#menu { padding:14px; }
+#mapEditor { max-width:1260px; margin:18px auto; padding:14px; background:#101b2c; border:1px solid #00eaff; border-radius:12px; }
+.editorWorkspace {display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start;}
+.editorPalette {background:#0a1422;border:1px solid #29445f;border-radius:10px;padding:10px;display:grid;gap:7px;position:sticky;top:8px;}
+.editorPalette h3 {margin:3px 0 7px;color:#00eaff;font-size:14px;}
+.editorItem {display:flex;align-items:center;gap:9px;width:100%;margin:0;padding:8px;text-align:left;background:#13243a;border:1px solid #304963;border-radius:8px;font-size:12px;}
+.editorItem.active {border:2px solid #00eaff;background:#1a3b54;}
+.itemPreview {width:38px;height:34px;flex:0 0 38px;border-radius:6px;background:linear-gradient(145deg,#243b50,#101b2c);display:grid;place-items:center;font-size:23px;}
+.editorStage {min-width:0;}
+@media(max-width:700px){.editorWorkspace{grid-template-columns:1fr}.editorPalette{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.editorPalette h3{grid-column:1/-1}.editorItem{min-width:0}}
+#mapEditor canvas { display:block; width:100%; height:auto; border:1px solid #49627c; border-radius:8px; background:#123b35; touch-action:manipulation; cursor:crosshair; }
+.editorControls { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:9px; margin:10px 0; }
+.editorControls label { color:#b9c9dc; font-size:13px; }
+.editorControls input,.editorControls select { width:auto; max-width:100%; }
+#editorHelp { color:#b9c9dc; font-size:13px; }
+.lobby { max-width:620px; margin:16px auto; padding:16px; text-align:left; background:#101b2c; border:1px solid #25465e; border-radius:12px; }
+.lobby h3 { color:#00eaff; text-align:center; margin-top:0; }
+.lobbySection { padding:10px 0; border-top:1px solid #25465e; }
+.lobbySection:first-of-type { border-top:0; }
+.lobbySection label { display:block; color:#aab8ca; font-size:13px; margin:4px 5px; }
+#publicRoomList { display:grid; gap:7px; margin-top:8px; }
+.roomRow { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px; border:1px solid #25465e; border-radius:8px; background:#0b1524; }
+.roomRow span { font-size:13px; text-align:left; }
+.roomRow button { flex:0 0 auto; margin:0; }
+#roomBrowserStatus { color:#aab8ca; font-size:12px; min-height:20px; }
+.finishPanel { max-width:760px; margin:12px auto; padding:14px; background:#101b2c; border:1px solid #ffe44d; border-radius:10px; }
+.finishPanel h2 { color:#ffe44d; margin:4px; }
+.finishPanel p { margin:8px; color:#d5e0ed; }
+
+button,input,select {
+  padding:11px 15px;
+  margin:5px;
+  border:1px solid #00eaff;
+  border-radius:8px;
+  background:#111e30;
+  color:white;
+  font-size:15px;
+}
+
+button {
+  cursor:pointer;
+  transition:background .15s,transform .15s;
+}
+
+button:hover {
+  background:#17405a;
+  transform:translateY(-1px);
+}
+
+#gameArea { display:none; }
+
+#hud {
+  max-width:1100px;
+  margin:auto;
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:8px;
+}
+
+.hudItem {
+  background:#111e30;
+  border:1px solid #25465e;
+  border-radius:8px;
+  padding:8px 11px;
+  font-size:13px;
+}
+
+#canvasWrap {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  width:100%;
+}
+
+canvas {
+  display:block;
+  width:min(96vw,1000px);
+  height:auto;
+  margin:8px auto;
+  border:2px solid #00eaff;
+  border-radius:9px;
+  background:#183b2c;
+}
+
+.small {
+  color:#aab8ca;
+  font-size:13px;
+  line-height:1.7;
+}
+
+#status {
+  color:#00eaff;
+  min-height:22px;
+}
+
+#mapInfo {
+  color:#aab8ca;
+  margin:8px;
+}
+
+#preRacePanel { max-width:620px; margin:10px auto; padding:12px; background:#101b2c; border:1px solid #00eaff; border-radius:10px; }
+#preRaceStatus { color:#d5e0ed; margin:4px; }
+#countdownDisplay { color:#ffe44d; font-size:clamp(54px,12vw,110px); font-weight:bold; text-shadow:0 0 24px #ffe44d; }
+#roomCode {
+  color:#ffe44d;
+  font-weight:bold;
+  margin:8px;
+}
+
+#leaderboard {
+  max-width:420px;
+  margin:10px auto;
+  padding:10px;
+  background:#101b2c;
+  border:1px solid #25465e;
+  border-radius:8px;
+}
+
+#leaderboard div {
+  padding:4px;
+  font-size:13px;
+}
+
+#mobileControls {
+  display:none;
+  max-width:500px;
+  margin:auto;
+  grid-template-columns:repeat(4,1fr);
+  gap:5px;
+}
+
+#mobileControls button {
+  touch-action:none;
+}
+
+#gameActions {
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  padding:4px;
+}
+#fullscreenButton {
+  font-weight:800;
+  border:2px solid #00eaff;
+  background:#12334a;
+  min-width:150px;
+}
+#controlSettings {
+  max-width:440px;
+  margin:8px auto;
+  padding:10px;
+  border:1px solid #25465e;
+  border-radius:8px;
+  background:#101b2c;
+  display:grid;
+  gap:6px;
+}
+.bindingGrid {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:2px 12px;
+}
+.bindingGrid button { min-width:105px; margin:2px; padding:7px 10px; }\n.keybindFixed { min-width:105px; margin:2px; padding:7px 10px; border:1px solid #00eaff; border-radius:6px; background:#12334a; color:#fff; }
+#gameArea:fullscreen #controlSettings { display:none; }
+
+#gameArea:fullscreen {
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  width:100vw;
+  height:100vh;
+  height:100dvh;
+  padding:6px;
+  margin:0;
+  background:#080d18;
+  display:flex !important;
+  flex-direction:column;
+  gap:4px;
+  overflow:hidden;
+}
+
+#gameArea:fullscreen #hud {
+  flex:0 0 auto;
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:2px;
+  gap:4px;
+}
+
+#gameArea:fullscreen .hudItem {
+  font-size:11px;
+  padding:5px 8px;
+}
+
+#gameArea:fullscreen #canvasWrap {
+  flex:1 1 auto;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+}
+
+#gameArea:fullscreen canvas {
+  width:auto;
+  height:auto;
+  max-width:100%;
+  max-height:100%;
+  margin:0;
+  object-fit:contain;
+}
+
+#gameArea:fullscreen #leaderboard,
+#gameArea:fullscreen #controlsHelp {
+  display:none;
+}
+
+#gameArea:fullscreen #gameActions {
+  flex:0 0 auto;
+  padding:0;
+}
+
+#gameArea:fullscreen #gameActions button {
+  padding:7px 12px;
+  margin:2px;
+  font-size:12px;
+}
+
+@media(max-width:650px) {
+  #mobileControls {
+    display:grid;
+  }
+
+  #gameArea:fullscreen #mobileControls {
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:2px;
+    flex:0 0 auto;
+    max-width:none;
+    width:100%;
+  }
+
+  #gameArea:fullscreen #mobileControls button {
+    padding:7px 2px;
+    margin:1px;
+    font-size:11px;
+  }
+}
