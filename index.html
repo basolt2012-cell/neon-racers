@@ -2685,7 +2685,9 @@ function hitCornerRailing(car,oldX,oldY) {
       const crossed=segmentsIntersect(oldX,oldY,car.x,car.y,a.x,a.y,b.x,b.y);
       const nearEnd=pointSegmentDistance(car.x,car.y,a.x,a.y,b.x,b.y)<radius;
       const nearStart=pointSegmentDistance(oldX,oldY,a.x,a.y,b.x,b.y)<radius;
-      if(crossed||nearEnd||nearStart) {
+      const movingIntoRail=nearEnd<nearStart-0.35;
+      const enteredRail=nearEnd<radius&&nearStart>=radius;
+      if(crossed||enteredRail||movingIntoRail&&nearEnd<radius) {
         car.x=oldX; car.y=oldY; car.v*=0.30; return true;
       }
     }
