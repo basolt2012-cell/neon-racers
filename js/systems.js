@@ -1253,11 +1253,12 @@ function updateCar(car,input) {
     car.tunnelProgress=Math.max(car.tunnelProgress||0,index);
     const last=tunnel.samples.length-1,end=tunnel.samples[last];
     if(car.tunnelProgress>=last-4&&Math.hypot(car.x-end.x,car.y-end.y)<tunnel.width/2+34) {
-      const p=tunnel.exitPosition;
       const before=activeTrack.samples[Math.max(0,tunnel.exitIndex+1)];
       const after=activeTrack.samples[Math.min(activeTrack.samples.length-1,tunnel.exitIndex+5)];
       const len=Math.hypot(after.x-before.x,after.y-before.y)||1;
-      car.layer="surface";car.tunnelProgress=0;car.x=p.x;car.y=p.y;
+      // The connector already brings the car onto the surface road. Change
+      // its collision layer without moving its position, so there is no snap.
+      car.layer="surface";car.tunnelProgress=0;
       car.dx=(after.x-before.x)/len;car.dy=(after.y-before.y)/len;
       car.a=Math.atan2(car.dx,-car.dy);
       car.v=Math.max(car.v,2.0);
