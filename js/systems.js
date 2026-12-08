@@ -1156,16 +1156,18 @@ function updateCar(car,input) {
   let layerChanged=false;
   const tunnel=activeTrack.underground;
 
-  // Follow the Y branch to its cave mouth. Entry is automatic: no button
-  // is needed, and a small amount of steering/drift angle is tolerated.
-  if(layerAtStart==="surface"&&tunnel&&car.nextCheckpoint===2) {
-    const branch=tunnel.entrancePath;
-    const branchIndex=nearestTrackIndex(car.x,car.y,branch);
-    const branchDistance=distanceToOpenPath(car.x,car.y,branch);
-    const tangent=tunnel.entranceTangent;
-    const heading=car.dx*tangent.x+car.dy*tangent.y;
-    const closeToMouth=branchIndex>=branch.length-12;
-    if(closeToMouth&&branchDistance<tunnel.entranceWidth*0.92&&heading>-0.08&&car.v>0.45) {
+  // Portal entry is based on actually reaching the cave opening, not on
+  // the car's exact heading or a fragile nearest-path index. Check the
+  // whole movement segment too, so fast cars cannot pass through between
+  // frames without being detected.
+  if(layerAtStart==="surface"&&tunnel&&car.nextCheckpoint>=2) {
+    const mouth=tunnel.entrancePath[tunnel.entrancePath.length-1];
+    const portalRadius=tunnel.entranceWidth*0.76;
+    const atPortal=Math.hypot(car.x-mouth.x,car.y-mouth.y)<=portalRadius;
+    const crossedPortal=pointSegmentDistance(
+      mouth.x,mouth.y,oldX,oldY,car.x,car.y
+    )<=portalRadius;
+    if((atPortal||crossedPortal)&&Math.abs(car.v)>0.25) {
       car.layer="underground";
       car.tunnelProgress=0;
       const first=tunnel.samples[0],next=tunnel.samples[3];
@@ -1173,9 +1175,9 @@ function updateCar(car,input) {
       car.x=first.x;car.y=first.y;
       car.dx=(next.x-first.x)/len;car.dy=(next.y-first.y)/len;
       car.a=Math.atan2(car.dx,-car.dy);
-      car.v=Math.max(car.v,2.0);
+      car.v=Math.max(Math.abs(car.v),2.0);
       layerChanged=true;
-      addBurst(car.x,car.y,activeTrack.accent,20);
+      addBurst(car.x,car.y,activeTrack.accent,26);
     }
   }
 
