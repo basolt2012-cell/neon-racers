@@ -1160,7 +1160,7 @@ function updateCar(car,input) {
   // the car's exact heading or a fragile nearest-path index. Check the
   // whole movement segment too, so fast cars cannot pass through between
   // frames without being detected.
-  if(layerAtStart==="surface"&&tunnel&&car.nextCheckpoint>=2) {
+  if(layerAtStart==="surface"&&tunnel) {
     const mouth=tunnel.entrancePath[tunnel.entrancePath.length-1];
     const portalRadius=tunnel.entranceWidth*0.76;
     const atPortal=Math.hypot(car.x-mouth.x,car.y-mouth.y)<=portalRadius;
@@ -1168,6 +1168,9 @@ function updateCar(car,input) {
       mouth.x,mouth.y,oldX,oldY,car.x,car.y
     )<=portalRadius;
     if((atPortal||crossedPortal)&&Math.abs(car.v)>0.25) {
+      // The fork sits after the CP2 section; preserve normal ordering even
+      // if the surface gate was narrowly missed on the way into the branch.
+      car.nextCheckpoint=Math.max(car.nextCheckpoint,2);
       car.layer="underground";
       car.tunnelProgress=0;
       const first=tunnel.samples[0],next=tunnel.samples[3];
