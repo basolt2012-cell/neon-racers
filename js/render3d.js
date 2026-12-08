@@ -1,0 +1,127 @@
+/* Neon Racers: Three.js 3D renderer. Physics and multiplayer remain in the existing simulation. */
+(function(){
+  const fallback=window.draw, canvas=document.getElementById("game3d");
+  if(!window.THREE||!canvas){if(canvas)canvas.hidden=true;return;}
+  const T=THREE;
+  let renderer,scene,camera,world,built=null,last=performance.now();
+  const models=new Map(),coins=[];
+  const V=(p,h=0)=>new T.Vector3(p.x-WORLD_WIDTH/2,h,p.y-WORLD_HEIGHT/2);
+  const material=(color,roughness=.8,metalness=0,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra});
+  const add=(parent,geo,mat,x=0,y=0,z=0)=>{
+    const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+  };
+  try{
+    renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+    renderer.outputColorSpace=T.SRGBColorSpace;
+    renderer.toneMapping=T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.1;
+    renderer.shadowMap.enabled=true;
+    scene=new T.Scene();
+    camera=new T.PerspectiveCamera(67,1000/650,.1,7000);
+    scene.add(new T.HemisphereLight(0xd7edff,0x34402c,2));
+    const sun=new T.DirectionalLight(0xfff0d4,2.2);sun.position.set(-350,650,-280);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+    world=new T.Group();scene.add(world);
+  }catch(e){console.warn("3D graphics unavailable; falling back to 2D.",e);canvas.hidden=true;return;}
+  function ribbon(samples,width,height,mat,parent,closed=false){
+    if(!samples||samples.length<2)return;
+    const pos=[],idx=[];
+    for(let i=0;i<samples.length;i++){
+      const a=samples[Math.max(0,i-1)],b=samples[Math.min(samples.length-1,i+1)],p=samples[i];
+      const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+      pos.push(p.x-WORLD_WIDTH/2+nx*width/2,height,p.y-WORLD_HEIGHT/2+ny*width/2);
+      pos.push(p.x-WORLD_WIDTH/2-nx*width/2,height,p.y-WORLD_HEIGHT/2-ny*width/2);
+      if(i){const q=(i-1)*2,r=i*2;idx.push(q,r,q+1,q+1,r,r+1);}
+    }
+    if(closed){const q=(samples.length-1)*2;idx.push(q,0,q+1, q+1,0,1);}
+    const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();add(parent,g,mat);
+  }
+  function tube(points,radius,mat,parent,height=8){
+    if(!points||points.length<2)return;
+    const curve=new T.CatmullRomCurve3(points.map(p=>V(p,height)));
+    add(parent,new T.TubeGeometry(curve,Math.max(12,points.length),radius,6,false),mat);
+  }
+  function tree(x,z,size,kind){
+    const g=new T.Group();g.position.set(x,0,z);g.scale.setScalar(size);world.add(g);
+    add(g,new T.CylinderGeometry(2,3,18,7),material("#62452f"),0,9,0);
+    const leaf=material(kind==="snow"?"#cce8ee":kind==="desert"?"#68894d":"#176849");
+    add(g,new T.ConeGeometry(13,25,7),leaf,0,27,0);
+    add(g,new T.ConeGeometry(9,19,7),leaf,0,41,0);
+  }
+  function carModel(car){
+    const g=new T.Group(),paint=material(car.color||"#00eaff",.34,.3,{emissive:car.color||"#00eaff",emissiveIntensity:.2});
+    const glass=material("#70cce9",.22,.35),black=material("#090e16",.65,.2);
+    add(g,new T.BoxGeometry(21,7,38),paint,0,6,0);
+    add(g,new T.BoxGeometry(14,7,18),glass,0,12,-1);
+    for(const x of [-11,11])for(const z of [-12,12])add(g,new T.BoxGeometry(4,7,9),black,x,3,z);
+    const lamp=material("#fff1b5",.25,.1,{emissive:"#ffe7a0",emissiveIntensity:1.4});
+    const tail=material("#f32c55",.3,.1,{emissive:"#e10d35",emissiveIntensity:1.2});
+    for(const x of [-7,7]){add(g,new T.BoxGeometry(4,1.5,2),lamp,x,7,-19);add(g,new T.BoxGeometry(4,1.5,2),tail,x,7,19);}
+    g.userData.flames=[];
+    for(const x of [-5,5]){const f=add(g,new T.ConeGeometry(2.5,13,7),material("#20dfff",.2,.1,{emissive:"#00cfff",emissiveIntensity:2}),x,5,26);f.rotation.x=-Math.PI/2;f.visible=false;g.userData.flames.push(f);}
+    world.add(g);return g;
+  }
+  function build(track){
+    while(world.children.length){const o=world.children[0];world.remove(o);o.traverse?.(m=>{m.geometry?.dispose();});}
+    models.clear();coins.length=0;built=track;
+    const ground=add(world,new T.PlaneGeometry(WORLD_WIDTH*1.8,WORLD_HEIGHT*1.8),material(track.grass||"#254333"),0,-3,0);ground.rotation.x=-Math.PI/2;
+    const width=(track.roadWidth||110)*WORLD_SCALE;
+    ribbon(track.samples,width+28,0,material(track.border||"#aab9c7"),world,true);
+    ribbon(track.samples,width,.9,material(track.road||"#394353"),world,true);
+    const center=track.samples.filter((p,i)=>i%12===0);tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,2);
+    const dark=material("#111a27",.65,.25),metal=material("#b4c3ce",.42,.45);
+    for(const rail of track.railings||[]){const pts=[];for(const s of rail.segments||[])pts.push(s.a,s.b);if(pts.length>1){tube(pts,3,dark,world,8);tube(pts,1.2,metal,world,14);}}
+    for(const wall of track.placedWalls||[]){tube([wall.a,wall.b],3,dark,world,8);tube([wall.a,wall.b],1.3,metal,world,13);}
+    for(const d of track.decorations||[]){
+      const x=d.x-WORLD_WIDTH/2,z=d.y-WORLD_HEIGHT/2,seed=Math.abs(Math.sin(d.x*12.7+d.y*4.3));
+      if(["city","industrial","harbor"].includes(track.kind)){
+        const h=24+seed*65,w=12+seed*16;
+        add(world,new T.BoxGeometry(w,h,w),material("#34445a",.75,.2),x,h/2,z);
+        add(world,new T.BoxGeometry(w*.7,1,1),material(track.accent||"#00eaff",.35,.1,{emissive:track.accent||"#00eaff",emissiveIntensity:1}),x,h*.65,z+w*.5);
+      }else if(track.kind==="volcano"){
+        add(world,new T.DodecahedronGeometry(10+seed*12),material("#42383b"),x,8,z);
+      }else tree(x,z,d.size*(track.kind==="snow"?1.25:1.15),track.kind);
+    }
+    for(const d of track.placedDecorations||[]){const x=d.x-WORLD_WIDTH/2,z=d.y-WORLD_HEIGHT/2;if(d.type==="tree")tree(x,z,(d.size||28)/28,track.kind);else add(world,new T.DodecahedronGeometry((d.size||20)*.55),material("#74818c"),x,7,z);}
+    for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,13));world.add(g);coins.push({src:c,mesh:g});}
+    for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,8,z);}
+    if(track.underground?.samples){
+      const cave=new T.Group();cave.position.y=-42;world.add(cave);
+      ribbon(track.underground.samples,track.underground.width+22,0,dark,cave);
+      ribbon(track.underground.samples,track.underground.width,1,material(track.kind==="snow"?"#405d80":"#35483b"),cave);
+      for(const rail of track.underground.rails||[])tube(rail.points,2,metal,cave,9);
+      for(const rock of track.underground.rocks||[])add(cave,new T.DodecahedronGeometry(rock.size||12),material(track.kind==="snow"?"#708eae":"#4b5547"),rock.x-WORLD_WIDTH/2,-4,rock.y-WORLD_HEIGHT/2);
+      cave.visible=false;world.userData.cave=cave;
+    }else world.userData.cave=null;
+  }
+  function resize(){const r=canvas.getBoundingClientRect(),w=Math.max(1,r.width||1000),h=Math.max(1,r.height||650);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  addEventListener("resize",resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);
+  const camPos=new T.Vector3(),camGoal=new T.Vector3(),look=new T.Vector3(),fwd=new T.Vector3();
+  function draw3D(){
+    if(!activeTrack||!renderer){fallback?.();return;}
+    if(built!==activeTrack)build(activeTrack);
+    const player=cars[myId]||Object.values(cars)[0],now=performance.now(),dt=Math.min(.06,(now-last)/1000);last=now;
+    const inCave=!!(player&&player.layer==="underground"&&activeTrack.underground);
+    for(const child of world.children)if(child!==world.userData.cave)child.visible=!inCave;
+    if(world.userData.cave)world.userData.cave.visible=inCave;
+    for(const id of Object.keys(cars)){
+      const c=cars[id];let m=models.get(id);if(!m){m=carModel(c);models.set(id,m);}
+      const cave=c.layer==="underground"&&activeTrack.underground;
+      m.position.set(c.x-WORLD_WIDTH/2,(cave?-42:0)+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
+      m.rotation.y=-c.a;m.userData.flames.forEach(f=>f.visible=c.nitroTimer>0);
+      m.visible=cave===inCave;
+    }
+    for(const [id,m] of models)if(!cars[id]){world.remove(m);models.delete(id);}
+    for(const item of coins){item.mesh.visible=!inCave&&item.src.active;item.mesh.rotation.y+=dt*1.8;}
+    if(player){
+      fwd.set(Math.sin(player.a),0,-Math.cos(player.a)).normalize();
+      const level=inCave?-42:0;
+      camGoal.set(player.x-WORLD_WIDTH/2,level+76,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-122);
+      camPos.lerp(camGoal,1-Math.pow(.001,dt));camera.position.copy(camPos);
+      look.set(player.x-WORLD_WIDTH/2,level+7,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,48);camera.lookAt(look);
+    }
+    renderer.render(scene,camera);
+  }
+  window.draw=draw3D;resize();
+  console.info("Neon Racers 3D renderer initialized");
+})();
