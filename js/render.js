@@ -75,8 +75,13 @@ function drawCornerRailings() {
 function drawUndergroundTrack(tunnel,player) {
   ctx.save();
   const crystal=tunnel.kind==="snow";
-  // Cave track stays on the lower layer of the shared map.
-  // Cave scenery is kept off the surface layer so it cannot cover bridges.
+  // When the racer is underground, the surface world is not rendered at all.
+  ctx.fillStyle=crystal?"#101a2b":"#172018";
+  ctx.fillRect(0,0,WORLD_WIDTH,WORLD_HEIGHT);
+  for(const rock of tunnel.rocks||[]) {
+    ctx.fillStyle=crystal?"#283b52":"#303a2e";
+    ctx.beginPath();ctx.arc(rock.x,rock.y,rock.size,0,Math.PI*2);ctx.fill();
+  }
   const nearest=player?nearestTrackIndex(player.x,player.y,tunnel.samples):-1;
   const hidden=[];
   for(const crossing of tunnel.crossings||[]) {
@@ -832,20 +837,13 @@ function draw() {
   const player=cars[myId];
   const inTunnel=player?.layer==="underground"&&!!activeTrack.underground;
   ctx.save();ctx.translate(cameraX,cameraY);
-  drawTrack();
   if(activeTrack.underground&&inTunnel) {
     // Cave geometry is completely absent while the racer is on the surface.
     drawUndergroundTrack(activeTrack.underground,player);
-    ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
-    drawTrackPath();ctx.strokeStyle="#111923";ctx.lineWidth=activeTrack.roadWidth+15;ctx.stroke();
-    drawTrackPath();ctx.strokeStyle=activeTrack.border;ctx.lineWidth=activeTrack.roadWidth+6;ctx.stroke();
-    drawTrackPath();ctx.strokeStyle=activeTrack.road;ctx.lineWidth=activeTrack.roadWidth;ctx.stroke();
-    drawCornerRailings();
-    drawTrackPath();ctx.strokeStyle="#f1d56d";ctx.lineWidth=2;ctx.setLineDash([18,16]);ctx.stroke();ctx.setLineDash([]);
-    ctx.restore();
     // Cave checkpoints and exit marker belong only to the cave layer.
-  }
-  if(activeTrack.underground&&!inTunnel)drawTunnelEntranceMarker();
+  } else {
+    drawTrack();
+    if(activeTrack.underground)drawTunnelEntranceMarker();
   }
   drawEffects();
   // Lower-level racers are painted first, so surface racers sit visually above.
