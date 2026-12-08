@@ -88,6 +88,7 @@ button:hover {
 }
 
 #canvasWrap {
+  position:relative;
   display:flex;
   justify-content:center;
   align-items:center;
@@ -300,4 +301,32 @@ canvas {
     margin:1px;
     font-size:11px;
   }
+}
+
+
+/* Speed and race position stay pinned inside the 3D game viewport. */
+#raceOverlay {
+  position:absolute;
+  top:18px;
+  left:max(18px, calc((100% - 1100px)/2 + 18px));
+  z-index:5;
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px;
+  max-width:calc(100% - 36px);
+  pointer-events:none;
+}
+#raceOverlay .hudItem {
+  background:rgba(7,15,27,.88);
+  border-color:rgba(0,234,255,.75);
+  box-shadow:0 2px 12px rgba(0,0,0,.35);
+  font-weight:700;
+}
+#gameArea:fullscreen #raceOverlay {
+  top:12px;
+  left:12px;
+}
+@media(max-width:650px) {
+  #raceOverlay { top:12px; left:12px; gap:5px; }
+  #raceOverlay .hudItem { padding:6px 8px; font-size:12px; }
 }
