@@ -95,9 +95,12 @@
     const width=(track.roadWidth||110)*WORLD_SCALE;
     const roadHeight=Number(track.elevation)||0;
     world.userData.trackElevation=roadHeight;
-    ribbon(track.samples,width+28,roadHeight,material(track.border||"#aab9c7"),world,true);
-    ribbon(track.samples,width,roadHeight+.9,material(track.road||"#394353"),world,true);
-    const center=track.samples.filter((p,i)=>i%12===0);tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,roadHeight+2);
+    // Leave a real opening in both road layers so the jump is visible in 3D.
+    const roadGaps=track.gaps||[];
+    ribbon(track.samples,width+28,roadHeight,material(track.border||"#aab9c7"),world,true,roadGaps);
+    ribbon(track.samples,width,roadHeight+.9,material(track.road||"#394353"),world,true,roadGaps);
+    const center=track.samples.filter((p,i)=>i%12===0&&!roadGaps.some(g=>i>=g.startIndex-2&&i<=g.endIndex+2));
+    tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,roadHeight+2);
     const dark=material("#111a27",.65,.25),metal=material("#b4c3ce",.42,.45);
     for(const rail of track.railings||[]){const pts=[];for(const s of rail.segments||[])pts.push(s.a,s.b);if(pts.length>1){tube(pts,3,dark,world,roadHeight+8);tube(pts,1.2,metal,world,roadHeight+14);}}
     for(const wall of track.placedWalls||[]){tube([wall.a,wall.b],3,dark,world,roadHeight+8);tube([wall.a,wall.b],1.3,metal,world,roadHeight+13);}
