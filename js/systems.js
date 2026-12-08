@@ -767,6 +767,15 @@ function hitUndergroundRailing(car,oldX,oldY) {
       const a=rail.points[i],b=rail.points[i+1];
       const centerA=samples[i],centerB=samples[i+1];
       if(!centerA||!centerB)continue;
+      // At a stacked crossing, walls from the other deck are non-solid.
+      const currentIndex=nearestTrackIndex(car.x,car.y,samples);
+      const otherDeck=(tunnel.crossings||[]).some(c=>{
+        const onLower=Math.abs(currentIndex-c.lower)<22;
+        const onUpper=Math.abs(currentIndex-c.upper)<22;
+        return (onLower&&i>=c.upperRange[0]&&i<=c.upperRange[1])||
+               (onUpper&&i>=c.lowerRange[0]&&i<=c.lowerRange[1]);
+      });
+      if(otherDeck)continue;
       // A wall is solid only beside the same local stretch of road. At a
       // self-crossing, ignore walls belonging to a different direction of track.
       const centerPoint=closestOnSegment(car.x,car.y,centerA,centerB);
