@@ -145,8 +145,25 @@ function drawTunnelEntranceMarker() {
   drawPath();ctx.strokeStyle=activeTrack.border;ctx.lineWidth=tunnel.entranceWidth+8;ctx.stroke();
   drawPath();ctx.strokeStyle=activeTrack.road;ctx.lineWidth=tunnel.entranceWidth;ctx.stroke();
   drawPath();ctx.strokeStyle=activeTrack.accent;ctx.globalAlpha=0.45;ctx.lineWidth=2;ctx.setLineDash([12,12]);ctx.stroke();ctx.setLineDash([]);
-  // Small forward chevrons make the cave branch read clearly as a route
-  // splitting away from the main circuit.
+  // A large road-painted arrow marks the direction racers arrive from.
+  // It sits on the main lane just before the Y split, pointing into the fork.
+  const approach=tunnel.approachPosition;
+  const direction=tunnel.approachTangent;
+  if(approach&&direction) {
+    const arrowLength=Math.max(32,activeTrack.roadWidth*0.48);
+    ctx.save();ctx.translate(approach.x,approach.y);
+    ctx.rotate(Math.atan2(direction.y,direction.x));
+    ctx.lineCap="round";ctx.lineJoin="round";ctx.globalAlpha=0.8;
+    ctx.strokeStyle="#141a20";ctx.lineWidth=11;
+    ctx.beginPath();ctx.moveTo(-arrowLength*.48,0);ctx.lineTo(arrowLength*.38,0);
+    ctx.moveTo(arrowLength*.08,-arrowLength*.24);ctx.lineTo(arrowLength*.40,0);ctx.lineTo(arrowLength*.08,arrowLength*.24);ctx.stroke();
+    ctx.strokeStyle="#ffd56a";ctx.lineWidth=5;
+    ctx.beginPath();ctx.moveTo(-arrowLength*.48,0);ctx.lineTo(arrowLength*.38,0);
+    ctx.moveTo(arrowLength*.08,-arrowLength*.24);ctx.lineTo(arrowLength*.40,0);ctx.lineTo(arrowLength*.08,arrowLength*.24);ctx.stroke();
+    ctx.restore();
+  }
+
+  // Small forward chevrons make the cave branch read clearly as a route.
   ctx.globalAlpha=0.9;ctx.strokeStyle="#ffffff";ctx.lineWidth=3;ctx.lineCap="round";
   for(const fraction of [0.38,0.62,0.82]) {
     const index=Math.floor((tunnel.entrancePath.length-1)*fraction);
