@@ -554,6 +554,11 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
     return {x:dx/len,y:dy/len};
   })();
+  // Place the road arrow before the fork, facing the direction racers approach.
+  const approachIndex=Math.max(0,startIndex-7);
+  const approachPosition={...surfaceSamples[approachIndex]};
+  const approachFrame=tangentAt(approachIndex);
+  const approachTangent={x:approachFrame.tx,y:approachFrame.ty};
 
   // Long independent cave course with four checkpoint alternatives (CP3-CP6).
   const layout=kind==="snow"
@@ -603,7 +608,8 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     exitRailEndIndex:exitIndex+4,
     exitPosition:surfaceSamples[Math.min(count-1,exitIndex+3)],
     checkpointGates,
-    entranceTangent
+    entranceTangent,
+    approachPosition,approachTangent
   };
 }
 
