@@ -73,6 +73,7 @@
       <button class="editorItem" data-tool="barrier"><span class="itemPreview">🚧</span><span>Road barrier</span></button>
       <button class="editorItem" data-tool="crate"><span class="itemPreview">📦</span><span>Wooden crate</span></button>
       <button class="editorItem" data-tool="boostPad"><span class="itemPreview">⚡</span><span>Boost pad</span></button>
+      <button class="editorItem" data-tool="checkpoint"><span class="itemPreview">🏁</span><span>Checkpoint gate</span></button>
       <h3>DECORATIONS</h3>
       <button class="editorItem" data-tool="tree"><span class="itemPreview">🌳</span><span>Tree</span></button>
       <button class="editorItem" data-tool="rock"><span class="itemPreview">🪨</span><span>Rock</span></button>
@@ -84,6 +85,8 @@
       <label>Map name <input id="editorName" maxlength="24" value="My Custom Track"></label>
       <label>Theme <select id="editorTheme"><option value="forest">Forest</option><option value="desert">Desert</option><option value="city">City</option><option value="snow">Snow</option><option value="harbor">Harbor</option><option value="jungle">Jungle</option><option value="volcano">Volcano</option><option value="industrial">Industrial</option></select></label>
       <label>Road width <input id="editorRoadWidth" type="range" min="70" max="180" step="2" value="116"></label>
+      <label>Track elevation <input id="editorElevation" type="range" min="0" max="120" step="5" value="0"></label>
+      <label>Checkpoints to pass <input id="editorCheckpointCount" type="number" min="1" max="12" value="6"></label>
       <span id="editorPointCount">0 points</span>
       <label>Wall side <select id="editorWallSide"><option value="both">Both sides</option><option value="left">Left side</option><option value="right">Right side</option></select></label>
       <span id="editorObjectCount">0 placed items</span>
@@ -154,8 +157,10 @@
     <canvas id="game" width="1000" height="650" aria-hidden="true"></canvas>
     <canvas id="game3d" width="1000" height="650" aria-label="3D racing view"></canvas>
     <div id="raceOverlay" aria-live="polite">
-      <span class="hudItem" id="speed">Speed: 0</span>
-      <span class="hudItem" id="position">Position: 1</span>
+      <div id="speedometer" aria-label="Speedometer">
+        <span class="speedCaption">SPEED</span><strong id="speed">0</strong><span class="speedUnit">KM/H</span>
+      </div>
+      <div id="positionDisplay" aria-label="Race position"><span class="positionCaption">POS</span><strong id="position">1</strong></div>
     </div>
   </div>
 
