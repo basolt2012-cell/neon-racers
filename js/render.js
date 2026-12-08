@@ -91,7 +91,7 @@ function drawUndergroundTrack(tunnel,player) {
     const flush=()=>{if(run.length>1)drawSegment(run);run=[];};
     for(let i=0;i<tunnel.samples.length;i++){
       if(!visible(i)){flush();continue;}
-      run.push(tunnel.samples[i]);
+      run.push({...tunnel.samples[i],index:i});
     }
     flush();
   };
