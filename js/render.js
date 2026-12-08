@@ -72,22 +72,37 @@ function drawCornerRailings() {
   ctx.restore();
 }
 
-function drawUndergroundTrack(tunnel) {
+function drawUndergroundTrack(tunnel,player) {
   ctx.save();
   const crystal=tunnel.kind==="snow";
   // Cave track stays on the lower layer of the shared map.
   // Cave scenery is kept off the surface layer so it cannot cover bridges.
-  const path=()=>{ctx.beginPath();ctx.moveTo(tunnel.samples[0].x,tunnel.samples[0].y);for(let i=1;i<tunnel.samples.length;i++)ctx.lineTo(tunnel.samples[i].x,tunnel.samples[i].y);};
+  const nearest=player?nearestTrackIndex(player.x,player.y,tunnel.samples):-1;
+  const hidden=[];
+  for(const crossing of tunnel.crossings||[]) {
+    const nearLower=Math.abs(nearest-crossing.lower)<22;
+    const nearUpper=Math.abs(nearest-crossing.upper)<22;
+    if(nearLower)hidden.push(crossing.upperRange);
+    else if(nearUpper)hidden.push(crossing.lowerRange);
+  }
+  const visible=(index)=>!hidden.some(range=>index>=range[0]&&index<=range[1]);
+  const strokeRoute=(drawSegment)=>{
+    let run=[];
+    const flush=()=>{if(run.length>1)drawSegment(run);run=[];};
+    for(let i=0;i<tunnel.samples.length;i++){
+      if(!visible(i)){flush();continue;}
+      run.push(tunnel.samples[i]);
+    }
+    flush();
+  };
+  const path=(points)=>{ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);};
   ctx.lineCap="round";ctx.lineJoin="round";
-  // Recessed cavern cutaway: a broad dark cavity and rocky rim sit below
-  // the terrain. The surface road is redrawn afterwards as the upper deck.
-  path();ctx.strokeStyle="#070b10";ctx.lineWidth=tunnel.width+142;ctx.stroke();
-  path();ctx.strokeStyle=crystal?"#35445e":"#394137";ctx.lineWidth=tunnel.width+126;ctx.stroke();
-  path();ctx.strokeStyle=crystal?"#172338":"#202820";ctx.lineWidth=tunnel.width+106;ctx.stroke();
-  path();ctx.strokeStyle="#080d14";ctx.lineWidth=tunnel.width+30;ctx.stroke();
-  path();ctx.strokeStyle=crystal?"#496b9d":"#53604c";ctx.lineWidth=tunnel.width+16;ctx.stroke();
-  path();ctx.strokeStyle=crystal?"#283b59":"#303b34";ctx.lineWidth=tunnel.width;ctx.stroke();
-  path();ctx.strokeStyle=crystal?"#83cfff":"#b9bd7a";ctx.lineWidth=2;ctx.setLineDash([12,17]);ctx.stroke();ctx.setLineDash([]);
+  // Render only the cave level. When the racer is at an over/under
+  // crossing, omit the other deck so it cannot appear through this level.
+  strokeRoute(points=>{path(points);ctx.strokeStyle="#060b14";ctx.lineWidth=tunnel.width+30;ctx.stroke();});
+  strokeRoute(points=>{path(points);ctx.strokeStyle=crystal?"#496b9d":"#53604c";ctx.lineWidth=tunnel.width+16;ctx.stroke();});
+  strokeRoute(points=>{path(points);ctx.strokeStyle=crystal?"#283b59":"#303b34";ctx.lineWidth=tunnel.width;ctx.stroke();});
+  strokeRoute(points=>{path(points);ctx.strokeStyle=crystal?"#83cfff":"#b9bd7a";ctx.lineWidth=2;ctx.setLineDash([12,17]);ctx.stroke();ctx.setLineDash([]);});
 
   // Alternate checkpoint for the surface CP3. Either gate advances the
   // same race checkpoint index, so racers never need to collect both.
@@ -110,10 +125,14 @@ function drawUndergroundTrack(tunnel) {
   }
 
   for(const rail of tunnel.rails||[]) {
-    const rp=()=>{ctx.beginPath();rail.points.forEach((p,i)=>{if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});};
-    rp();ctx.strokeStyle="#080d16";ctx.lineWidth=15;ctx.stroke();
-    rp();ctx.strokeStyle=crystal?"#9deaff":"#9fae99";ctx.lineWidth=7;ctx.stroke();
-    rp();ctx.strokeStyle=crystal?"#e1fbff":"#e0e6d3";ctx.lineWidth=2.5;ctx.stroke();
+    const strokeRail=()=>strokeRoute(points=>{
+      const first=points[0].index,last=points[points.length-1].index;
+      ctx.beginPath();ctx.moveTo(rail.points[first].x,rail.points[first].y);
+      for(let i=first+1;i<=last;i++)ctx.lineTo(rail.points[i].x,rail.points[i].y);
+    });
+    strokeRail();ctx.strokeStyle="#080d16";ctx.lineWidth=15;ctx.stroke();
+    strokeRail();ctx.strokeStyle=crystal?"#9deaff":"#9fae99";ctx.lineWidth=7;ctx.stroke();
+    strokeRail();ctx.strokeStyle=crystal?"#e1fbff":"#e0e6d3";ctx.lineWidth=2.5;ctx.stroke();
   }
   const exit=tunnel.samples[tunnel.samples.length-1];
   ctx.save();ctx.translate(exit.x,exit.y);
@@ -814,9 +833,9 @@ function draw() {
   const inTunnel=player?.layer==="underground"&&!!activeTrack.underground;
   ctx.save();ctx.translate(cameraX,cameraY);
   drawTrack();
-  if(activeTrack.underground) {
-    // Draw the cave road first, then redraw the surface road and rails above it.
-    drawUndergroundTrack(activeTrack.underground);
+  if(activeTrack.underground&&inTunnel) {
+    // Cave geometry is completely absent while the racer is on the surface.
+    drawUndergroundTrack(activeTrack.underground,player);
     ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
     drawTrackPath();ctx.strokeStyle="#111923";ctx.lineWidth=activeTrack.roadWidth+15;ctx.stroke();
     drawTrackPath();ctx.strokeStyle=activeTrack.border;ctx.lineWidth=activeTrack.roadWidth+6;ctx.stroke();
@@ -824,9 +843,9 @@ function draw() {
     drawCornerRailings();
     drawTrackPath();ctx.strokeStyle="#f1d56d";ctx.lineWidth=2;ctx.setLineDash([18,16]);ctx.stroke();ctx.setLineDash([]);
     ctx.restore();
-    // Restore surface markings and pickups after painting the bridge deck.
-    drawCheckpoints();drawFinishLine();drawBoostPads();drawCoins();
-    drawTunnelEntranceMarker();
+    // Cave checkpoints and exit marker belong only to the cave layer.
+  }
+  if(activeTrack.underground&&!inTunnel)drawTunnelEntranceMarker();
   }
   drawEffects();
   // Lower-level racers are painted first, so surface racers sit visually above.
