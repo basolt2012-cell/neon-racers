@@ -43,7 +43,7 @@
     add(parent,new T.TubeGeometry(curve,Math.max(12,points.length),radius,6,false),mat);
   }
   function tree(x,z,size,kind){
-    const g=new T.Group();g.position.set(x,0,z);g.scale.setScalar(size);world.add(g);
+    const g=new T.Group();g.position.set(x,world.userData.trackElevation||0,z);g.scale.setScalar(size);world.add(g);
     add(g,new T.CylinderGeometry(2,3,18,7),material("#62452f"),0,9,0);
     const leaf=material(kind==="snow"?"#cce8ee":kind==="desert"?"#68894d":"#176849");
     add(g,new T.ConeGeometry(13,25,7),leaf,0,27,0);
@@ -94,25 +94,26 @@
     const ground=add(world,new T.PlaneGeometry(WORLD_WIDTH*1.8,WORLD_HEIGHT*1.8),material(track.grass||"#254333"),0,-3,0);ground.rotation.x=-Math.PI/2;
     const width=(track.roadWidth||110)*WORLD_SCALE;
     const roadHeight=Number(track.elevation)||0;
+    world.userData.trackElevation=roadHeight;
     ribbon(track.samples,width+28,roadHeight,material(track.border||"#aab9c7"),world,true);
     ribbon(track.samples,width,roadHeight+.9,material(track.road||"#394353"),world,true);
-    const center=track.samples.filter((p,i)=>i%12===0);tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,2);
+    const center=track.samples.filter((p,i)=>i%12===0);tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,roadHeight+2);
     const dark=material("#111a27",.65,.25),metal=material("#b4c3ce",.42,.45);
-    for(const rail of track.railings||[]){const pts=[];for(const s of rail.segments||[])pts.push(s.a,s.b);if(pts.length>1){tube(pts,3,dark,world,8);tube(pts,1.2,metal,world,14);}}
-    for(const wall of track.placedWalls||[]){tube([wall.a,wall.b],3,dark,world,8);tube([wall.a,wall.b],1.3,metal,world,13);}
+    for(const rail of track.railings||[]){const pts=[];for(const s of rail.segments||[])pts.push(s.a,s.b);if(pts.length>1){tube(pts,3,dark,world,roadHeight+8);tube(pts,1.2,metal,world,roadHeight+14);}}
+    for(const wall of track.placedWalls||[]){tube([wall.a,wall.b],3,dark,world,roadHeight+8);tube([wall.a,wall.b],1.3,metal,world,roadHeight+13);}
     for(const d of track.decorations||[]){
       const x=d.x-WORLD_WIDTH/2,z=d.y-WORLD_HEIGHT/2,seed=Math.abs(Math.sin(d.x*12.7+d.y*4.3));
       if(["city","industrial","harbor"].includes(track.kind)){
         const h=24+seed*65,w=12+seed*16;
-        add(world,new T.BoxGeometry(w,h,w),material("#34445a",.75,.2),x,h/2,z);
-        add(world,new T.BoxGeometry(w*.7,1,1),material(track.accent||"#00eaff",.35,.1,{emissive:track.accent||"#00eaff",emissiveIntensity:1}),x,h*.65,z+w*.5);
+        add(world,new T.BoxGeometry(w,h,w),material("#34445a",.75,.2),x,(world.userData.trackElevation||0)+h/2,z);
+        add(world,new T.BoxGeometry(w*.7,1,1),material(track.accent||"#00eaff",.35,.1,{emissive:track.accent||"#00eaff",emissiveIntensity:1}),x,(world.userData.trackElevation||0)+h*.65,z+w*.5);
       }else if(track.kind==="volcano"){
-        add(world,new T.DodecahedronGeometry(10+seed*12),material("#42383b"),x,8,z);
+        add(world,new T.DodecahedronGeometry(10+seed*12),material("#42383b"),x,(world.userData.trackElevation||0)+8,z);
       }else tree(x,z,d.size*(track.kind==="snow"?1.25:1.15),track.kind);
     }
     for(const d of track.placedDecorations||[]){const x=d.x-WORLD_WIDTH/2,z=d.y-WORLD_HEIGHT/2;if(d.type==="tree")tree(x,z,(d.size||28)/28,track.kind);else add(world,new T.DodecahedronGeometry((d.size||20)*.55),material("#74818c"),x,7,z);}
-    for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,13));world.add(g);coins.push({src:c,mesh:g});}
-    for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,8,z);}
+    for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,(world.userData.trackElevation||0)+13));world.add(g);coins.push({src:c,mesh:g});}
+    for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,(world.userData.trackElevation||0)+9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,(world.userData.trackElevation||0)+8,z);}
     // Roadside gameplay markers that were present in the 2D renderer.
     const markers=new T.Group();markers.position.y=roadHeight;world.add(markers);
     gateMarker(markers,track.finishGate,width,"FINISH","#ffe44d","arch");
