@@ -1188,7 +1188,7 @@ function updateCar(car,input) {
   */
 
   const steeringPower=
-    0.72+Math.min(Math.abs(car.v)/10,0.5);
+    0.62+Math.min(Math.abs(car.v)/10,0.42);
 
   const turnSpeed=drifting
     ?DRIFT_TURN_SPEED
