@@ -779,22 +779,28 @@ function hitUndergroundRailing(car,oldX,oldY) {
   };
 
   const samples=tunnel.samples;
-  // Resolve the player's current cave segment before checking stacked walls.
-  // This index is also used to ignore barriers on the other height level.
-  const currentIndex=nearestTrackIndexNear(car.x,car.y,samples,car.tunnelProgress||0,48);
+  // tunnelProgress is updated during movement immediately before collision.
+  // Restrict checks to nearby segments; scanning the entire cave twice per
+  // frame was needlessly expensive on lower-powered devices.
+  const currentIndex=Math.max(0,Math.min(samples.length-2,Math.floor(car.tunnelProgress||0)));
+  const first=Math.max(0,currentIndex-24);
+  const last=Math.min(samples.length-2,currentIndex+24);
   const travelX=car.dx*(car.v<0?-1:1),travelY=car.dy*(car.v<0?-1:1);
   for(const rail of tunnel.rails) {
-    for(let i=0;i<rail.points.length-1;i++) {
+    for(let i=first;i<=last;i++) {
       const a=rail.points[i],b=rail.points[i+1];
       const centerA=samples[i],centerB=samples[i+1];
       if(!centerA||!centerB)continue;
       // At a stacked crossing, walls from the other deck are non-solid.
-      const otherDeck=(tunnel.crossings||[]).some(c=>{
-        const onLower=currentIndex>=c.lowerRange[0]&&currentIndex<=c.lowerRange[1];
-        const onUpper=currentIndex>=c.upperRange[0]&&currentIndex<=c.upperRange[1];
-        return (onLower&&i>=c.upperRange[0]&&i<=c.upperRange[1])||
-               (onUpper&&i>=c.lowerRange[0]&&i<=c.lowerRange[1]);
-      });
+      let otherDeck=false;
+      for(const c of tunnel.crossings||[]) {
+        if(currentIndex>=c.lowerRange[0]&&currentIndex<=c.lowerRange[1]) {
+          if(i>=c.upperRange[0]&&i<=c.upperRange[1])otherDeck=true;
+        } else if(currentIndex>=c.upperRange[0]&&currentIndex<=c.upperRange[1]) {
+          if(i>=c.lowerRange[0]&&i<=c.lowerRange[1])otherDeck=true;
+        }
+        if(otherDeck)break;
+      }
       if(otherDeck)continue;
       // A wall is solid only beside the same local stretch of road. At a
       // self-crossing, ignore walls belonging to a different direction of track.
