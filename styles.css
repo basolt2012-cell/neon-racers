@@ -174,9 +174,18 @@ canvas {
   border:1px solid #25465e;
   border-radius:8px;
   background:#101b2c;
-  display:grid;
-  gap:6px;
+  text-align:left;
 }
+#controlSettings summary {
+  cursor:pointer;
+  color:#00eaff;
+  font-weight:800;
+  text-align:center;
+  padding:4px;
+}
+#controlSettings[open] .bindingGrid,
+#controlSettings[open] > .small { margin-top:8px; }
+
 .bindingGrid {
   display:grid;
   grid-template-columns:1fr auto;
