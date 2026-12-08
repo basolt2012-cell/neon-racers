@@ -230,11 +230,11 @@ const trackDefinitions=[
 }
 ,
 {
-name:"Sky Spire",kind:"industrial",roadWidth:112,grass:"#182b42",road:"#414b60",border:"#d7eaff",accent:"#00eaff",magnetic:true,boostRings:true,rampFractions:[0.56],
+name:"Sky Spire",kind:"industrial",roadWidth:112,grass:"#182b42",road:"#414b60",border:"#d7eaff",accent:"#00eaff",magnetic:true,boostRings:true,rampFractions:[0.53],gapFractions:[0.57],
 points:[[450,65],[570,85],[700,145],[820,215],[865,320],[790,400],[850,500],[735,565],[620,525],[535,450],[430,505],[320,570],[195,520],[100,435],[125,330],[220,275],[300,180],[390,130]]
 },
 {
-name:"Lava Falls",kind:"volcano",roadWidth:112,grass:"#482326",road:"#46404a",border:"#ff9a54",accent:"#ff5b35",movingHazards:true,breakableBridge:true,rampFractions:[0.38],
+name:"Lava Falls",kind:"volcano",roadWidth:112,grass:"#482326",road:"#46404a",border:"#ff9a54",accent:"#ff5b35",movingHazards:true,breakableBridge:true,rampFractions:[0.35],gapFractions:[0.39],
 points:[[450,70],[580,75],[710,125],[820,205],[875,310],[800,390],[870,500],[745,565],[625,520],[545,430],[430,470],[310,560],[180,510],[95,410],[145,310],[90,220],[205,145],[330,90]]
 },
 {
@@ -250,7 +250,7 @@ name:"Crystal Caverns",kind:"snow",roadWidth:110,grass:"#172b45",road:"#3c4659",
 points:[[450,70],[580,95],[710,155],[835,220],[865,340],[780,420],[850,530],[715,570],[600,505],[505,430],[390,490],[265,565],[135,500],[90,380],[155,280],[100,170],[235,110],[350,75]]
 },
 {
-name:"Jungle Run",kind:"jungle",roadWidth:116,grass:"#174b35",road:"#3d4d4a",border:"#c5e0a0",accent:"#69ffd0",movingHazards:true,boostRings:true,patrolEnemy:true,rampFractions:[0.42],
+name:"Jungle Run",kind:"jungle",roadWidth:116,grass:"#174b35",road:"#3d4d4a",border:"#c5e0a0",accent:"#69ffd0",movingHazards:true,boostRings:true,patrolEnemy:true,rampFractions:[0.39],gapFractions:[0.43],
 points:[[445,70],[580,85],[710,145],[830,235],[860,350],[780,430],[855,530],[720,565],[600,510],[490,440],[370,520],[230,565],[105,470],[95,350],[160,260],[90,165],[225,105],[340,75]]
 },
 {
@@ -738,6 +738,21 @@ function generateTrack(def,index) {
     ...createGate(samples,Math.floor(samples.length*fraction),"RAMP"),
     id:i,active:true
   }));
+  const gaps=(def.gapFractions||[]).map((fraction,i)=>{
+    const center=Math.floor(samples.length*fraction),half=8;
+    const startIndex=Math.max(0,center-half),endIndex=Math.min(samples.length-1,center+half),rampIndex=Math.max(0,startIndex-3);
+    ramps.push({...createGate(samples,rampIndex,"JUMP"),id:"gap-"+i,active:true});
+    return {id:i,startIndex,endIndex,rampIndex,centerIndex:center};
+  });
+  for(const object of (def.editorObjects||[]).filter(o=>o.type==="gap")){
+    const x=object.x*WORLD_SCALE,y=object.y*WORLD_SCALE;
+    let center=0,bestDistance=Infinity;
+    for(let i=0;i<samples.length;i++){const d=(samples[i].x-x)**2+(samples[i].y-y)**2;if(d<bestDistance){bestDistance=d;center=i;}}
+    const half=Math.max(5,Math.min(14,Math.round((object.size||120)/18)));
+    const startIndex=Math.max(0,center-half),endIndex=Math.min(samples.length-1,center+half),rampIndex=Math.max(0,startIndex-3);
+    ramps.push({...createGate(samples,rampIndex,"JUMP"),id:"editor-gap-"+gaps.length,active:true});
+    gaps.push({id:"editor-gap-"+gaps.length,startIndex,endIndex,rampIndex,centerIndex:center});
+  }
 
   const enemies=def.patrolEnemy?(()=>{
     const gate=createGate(samples,Math.floor(samples.length*0.57),"DRONE");
@@ -832,6 +847,7 @@ function generateTrack(def,index) {
     finishGate,
     boostPads,
     ramps,
+    gaps,
     enemies,
     underground,
     coins,
