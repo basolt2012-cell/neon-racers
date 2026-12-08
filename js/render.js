@@ -159,11 +159,69 @@ function drawTunnelEntranceMarker() {
   const mouth=tunnel.entrancePath[tunnel.entrancePath.length-1];
   const before=tunnel.entrancePath[tunnel.entrancePath.length-4];
   const angle=Math.atan2(mouth.y-before.y,mouth.x-before.x);
+  const w=tunnel.entranceWidth;
   ctx.translate(mouth.x,mouth.y);ctx.rotate(angle);
-  ctx.fillStyle="#05080d";ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=5;
-  ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=22;
-  ctx.beginPath();ctx.ellipse(0,0,tunnel.entranceWidth*.44,tunnel.entranceWidth*.62,0,0,Math.PI*2);ctx.fill();ctx.stroke();
-  ctx.shadowBlur=0;ctx.fillStyle="#ffffff";ctx.font="bold 13px Arial";ctx.textAlign="center";ctx.fillText("CAVE",0,4);
+
+  // A rocky cliff face with a deep, irregular arch opening. The road appears
+  // to continue into the darkness rather than ending at a labelled ring.
+  ctx.shadowColor="#000000";ctx.shadowBlur=24;ctx.fillStyle="#080d12";
+  ctx.beginPath();
+  ctx.moveTo(-w*.54,-w*.70);
+  ctx.lineTo(-w*.25,-w*.88);
+  ctx.lineTo(w*.14,-w*.84);
+  ctx.lineTo(w*.48,-w*.62);
+  ctx.lineTo(w*.57,-w*.28);
+  ctx.lineTo(w*.55,w*.32);
+  ctx.lineTo(w*.28,w*.78);
+  ctx.lineTo(-w*.12,w*.86);
+  ctx.lineTo(-w*.47,w*.63);
+  ctx.lineTo(-w*.58,w*.20);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=20;
+  ctx.strokeStyle=activeTrack.border;ctx.lineWidth=5;ctx.lineJoin="round";
+  ctx.beginPath();
+  ctx.moveTo(-w*.48,-w*.52);
+  ctx.lineTo(-w*.28,-w*.72);
+  ctx.lineTo(w*.08,-w*.75);
+  ctx.lineTo(w*.37,-w*.55);
+  ctx.lineTo(w*.46,-w*.22);
+  ctx.lineTo(w*.43,w*.34);
+  ctx.lineTo(w*.18,w*.62);
+  ctx.lineTo(-w*.18,w*.64);
+  ctx.lineTo(-w*.43,w*.36);
+  ctx.lineTo(-w*.48,-w*.08);
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.shadowBlur=0;
+  const inner=ctx.createRadialGradient(-w*.16,0,3,w*.03,0,w*.64);
+  inner.addColorStop(0,"#020407");
+  inner.addColorStop(.68,"#050911");
+  inner.addColorStop(1,"#172131");
+  ctx.fillStyle=inner;
+  ctx.beginPath();
+  ctx.moveTo(-w*.30,-w*.43);
+  ctx.quadraticCurveTo(-w*.13,-w*.57,w*.12,-w*.44);
+  ctx.quadraticCurveTo(w*.34,-w*.31,w*.34,0);
+  ctx.quadraticCurveTo(w*.32,w*.34,w*.10,w*.45);
+  ctx.quadraticCurveTo(-w*.14,w*.54,-w*.30,w*.38);
+  ctx.quadraticCurveTo(-w*.42,w*.12,-w*.30,-w*.43);
+  ctx.fill();
+
+  // Hanging rock teeth and small crystals make the entrance read as a cave.
+  ctx.fillStyle="#0a111b";
+  for(let i=0;i<5;i++) {
+    const x=-w*.27+i*w*.13;
+    const height=w*(0.10+(i%2)*0.07);
+    ctx.beginPath();ctx.moveTo(x,-w*.43);ctx.lineTo(x+w*.045,-w*.43+height);ctx.lineTo(x+w*.09,-w*.43);ctx.closePath();ctx.fill();
+  }
+  ctx.fillStyle=activeTrack.accent;ctx.shadowColor=activeTrack.accent;ctx.shadowBlur=12;
+  for(const side of [-1,1]) {
+    ctx.beginPath();ctx.moveTo(side*w*.39,-w*.04);ctx.lineTo(side*w*.49,-w*.15);ctx.lineTo(side*w*.45,w*.07);ctx.closePath();ctx.fill();
+  }
+  ctx.shadowBlur=0;
   ctx.restore();
 
   const exit=tunnel.exitPosition;
