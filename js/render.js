@@ -76,19 +76,7 @@ function drawUndergroundTrack(tunnel) {
   ctx.save();
   const crystal=tunnel.kind==="snow";
   // Cave track stays on the lower layer of the shared map.
-  for(const rock of tunnel.rocks||[]) {
-    ctx.save();ctx.translate(rock.x,rock.y);
-    if(crystal) {
-      ctx.fillStyle=rock.seed>0.82?"#553b87":"#25395d";ctx.strokeStyle="#8feaff";ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.moveTo(0,-rock.size);ctx.lineTo(rock.size*.55,0);ctx.lineTo(0,rock.size*.34);ctx.lineTo(-rock.size*.55,0);ctx.closePath();ctx.fill();ctx.stroke();
-      ctx.strokeStyle="#dbfbff";ctx.beginPath();ctx.moveTo(0,-rock.size);ctx.lineTo(0,rock.size*.22);ctx.stroke();
-    } else {
-      ctx.fillStyle=rock.seed>0.82?"#455044":"#303b35";ctx.strokeStyle="#66775d";ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(-rock.size,rock.size*.25);ctx.lineTo(-rock.size*.55,-rock.size*.7);ctx.lineTo(rock.size*.1,-rock.size);ctx.lineTo(rock.size,rock.size*.15);ctx.closePath();ctx.fill();ctx.stroke();
-      ctx.fillStyle="#18221e";ctx.beginPath();ctx.ellipse(0,rock.size*.3,rock.size*.72,rock.size*.28,0,0,Math.PI*2);ctx.fill();
-    }
-    ctx.restore();
-  }
+  // Cave scenery is kept off the surface layer so it cannot cover bridges.
   const path=()=>{ctx.beginPath();ctx.moveTo(tunnel.samples[0].x,tunnel.samples[0].y);for(let i=1;i<tunnel.samples.length;i++)ctx.lineTo(tunnel.samples[i].x,tunnel.samples[i].y);};
   ctx.lineCap="round";ctx.lineJoin="round";
   path();ctx.strokeStyle="#060b14";ctx.lineWidth=tunnel.width+30;ctx.stroke();
@@ -830,7 +818,10 @@ function draw() {
     drawTrackPath();ctx.strokeStyle=activeTrack.road;ctx.lineWidth=activeTrack.roadWidth;ctx.stroke();
     drawCornerRailings();
     drawTrackPath();ctx.strokeStyle="#f1d56d";ctx.lineWidth=2;ctx.setLineDash([18,16]);ctx.stroke();ctx.setLineDash([]);
-    ctx.restore();drawTunnelEntranceMarker();
+    ctx.restore();
+    // Restore surface markings and pickups after painting the bridge deck.
+    drawCheckpoints();drawFinishLine();drawBoostPads();drawCoins();
+    drawTunnelEntranceMarker();
   }
   drawEffects();
   // Lower-level racers are painted first, so surface racers sit visually above.
