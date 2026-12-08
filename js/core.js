@@ -517,7 +517,7 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
   const startIndex=Math.max(0,entryIndex-9);
   const endIndex=Math.min(count-1,entryIndex+17);
   let branch=null;
-  for(const side of [-1,1]) {
+  for(const side of [-1]) {
     const startFrame=tangentAt(startIndex),endFrame=tangentAt(endIndex);
     const start=surfaceSamples[startIndex],end=surfaceSamples[endIndex];
     const p0={x:start.x,y:start.y};
@@ -579,7 +579,7 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     points:samples.map((p,i)=>{
       const before=samples[Math.max(0,i-1)],after=samples[Math.min(samples.length-1,i+1)];
       const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
-      return {x:p.x-dy/len*side*railOffset,y:p.y+dx/len*side*railOffset};
+      return {x:p.x-dy/len*side*railOffset,y:p.y+dx/len*side*railOffset,index:i};
     })
   }));
 
