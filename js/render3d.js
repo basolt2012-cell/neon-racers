@@ -202,8 +202,8 @@
       if(!cameraReady){camPos.copy(camGoal);look.copy(lookGoal);cameraReady=true;}
       else {
         // A slower exponential follow removes the abrupt chase-camera snap.
-        camPos.lerp(camGoal,1-Math.exp(-dt*2.25));
-        look.lerp(lookGoal,1-Math.exp(-dt*3.0));
+        camPos.lerp(camGoal,1-Math.exp(-dt*14));
+        look.lerp(lookGoal,1-Math.exp(-dt*18));
       }
       camera.position.copy(camPos);camera.lookAt(look);
     }
