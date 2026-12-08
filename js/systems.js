@@ -748,6 +748,57 @@ function updateUndergroundRaceGates(car,x0,y0,x1,y1) {
     addBurst(gate.x,gate.y,activeTrack.accent,12);
   }
 }
+function hitUndergroundRailing(car,oldX,oldY) {
+  const tunnel=activeTrack.underground;
+  if(!tunnel||!Array.isArray(tunnel.rails))return false;
+  const radius=CAR_WIDTH/2+4;
+  let nearest=null,nearestDistance=Infinity;
+
+  const closestOnSegment=(x,y,a,b)=>{
+    const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy||1;
+    const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/len2));
+    return {x:a.x+t*dx,y:a.y+t*dy};
+  };
+
+  for(const rail of tunnel.rails) {
+    for(let i=0;i<rail.points.length-1;i++) {
+      const a=rail.points[i],b=rail.points[i+1];
+      const point=closestOnSegment(car.x,car.y,a,b);
+      const distance=Math.hypot(car.x-point.x,car.y-point.y);
+      if(distance<nearestDistance)nearestDistance=distance,nearest={a,b,point,side:rail.side};
+    }
+  }
+
+  if(!nearest||nearestDistance>=radius)return false;
+
+  // The old position is normally still on the road side of the barrier.
+  const oldClosest=closestOnSegment(oldX,oldY,nearest.a,nearest.b);
+  let nx=oldX-oldClosest.x,ny=oldY-oldClosest.y;
+  let normalLength=Math.hypot(nx,ny);
+  if(normalLength<0.001) {
+    const tx=nearest.b.x-nearest.a.x,ty=nearest.b.y-nearest.a.y;
+    const length=Math.hypot(tx,ty)||1;
+    nx=ty/length*nearest.side;
+    ny=-tx/length*nearest.side;
+    normalLength=1;
+  }
+  nx/=normalLength;ny/=normalLength;
+
+  // Push the car back inside the rail and remove only its outward motion.
+  car.x=nearest.point.x+nx*(radius+0.75);
+  car.y=nearest.point.y+ny*(radius+0.75);
+  const reverseSign=car.v<0?-1:1;
+  const moveX=car.dx*reverseSign,moveY=car.dy*reverseSign;
+  const intoRail=moveX*nx+moveY*ny;
+  if(intoRail<0) {
+    const vx=moveX-intoRail*nx,vy=moveY-intoRail*ny;
+    const length=Math.hypot(vx,vy)||1;
+    car.dx=vx/length*reverseSign;
+    car.dy=vy/length*reverseSign;
+  }
+  return true;
+}
+
 
 function completeLap(car) {
   const now=performance.now();
@@ -1221,9 +1272,13 @@ function updateCar(car,input) {
 
   if(car.obstacleCooldown>0) car.obstacleCooldown--;
   const airborne=car.airTimer>0;
-  if(car.layer!=="underground"&&!layerChanged&&!airborne&&!hitCornerRailing(car,oldX,oldY)&&!hitPlacedWall(car,oldX,oldY)&&(hitObstacle(car)||hitTrackEnemy(car))) {
-    car.x=oldX;
-    car.y=oldY;
+  if(!layerChanged&&!airborne) {
+    if(car.layer==="underground") {
+      hitUndergroundRailing(car,oldX,oldY);
+    } else if(!hitCornerRailing(car,oldX,oldY)&&!hitPlacedWall(car,oldX,oldY)&&(hitObstacle(car)||hitTrackEnemy(car))) {
+      car.x=oldX;
+      car.y=oldY;
+    }
   }
 
   car.onRoad=airborne?true:checkCarRoad(car);
