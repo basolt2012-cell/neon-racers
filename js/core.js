@@ -13,8 +13,8 @@ const HEIGHT=canvas.height;
 
 // The maps are larger than the visible screen; the camera follows the player.
 const WORLD_SCALE=1.55;
-const WORLD_WIDTH=Math.round(WIDTH*WORLD_SCALE*1.10);
-const WORLD_HEIGHT=Math.round(HEIGHT*WORLD_SCALE*1.10);
+const WORLD_WIDTH=Math.round(WIDTH*WORLD_SCALE*1.65);
+const WORLD_HEIGHT=Math.round(HEIGHT*WORLD_SCALE*1.65);
 let cameraX=0;
 let cameraY=0;
 let cameraReady=false;
@@ -520,10 +520,16 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
   for(const side of [-1]) {
     const startFrame=tangentAt(startIndex),endFrame=tangentAt(endIndex);
     const start=surfaceSamples[startIndex],end=surfaceSamples[endIndex];
-    const p0={x:start.x,y:start.y};
+    // Begin at the outer edge of the surface road, not its centre.
+    // This makes the fork join the main road like a real Y rather than
+    // drawing a second road directly over the racing line.
+    const p0={
+      x:start.x+startFrame.nx*side*roadWidth*0.48,
+      y:start.y+startFrame.ny*side*roadWidth*0.48
+    };
     const p3={
-      x:end.x+endFrame.nx*side*roadWidth*2.65,
-      y:end.y+endFrame.ny*side*roadWidth*2.65
+      x:end.x+endFrame.nx*side*roadWidth*2.35,
+      y:end.y+endFrame.ny*side*roadWidth*2.35
     };
     const chord=Math.hypot(p3.x-p0.x,p3.y-p0.y);
     const c1={
@@ -600,7 +606,7 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     name:kind==="snow"?"Crystal Underway":"Ancient Underpass",
     kind,samples,width:tunnelWidth,rails,rocks,
     entryIndex,exitIndex,surfaceEntry,surfaceExit,
-    entrancePath,entranceWidth:roadWidth*1.04,
+    entrancePath,entranceWidth:roadWidth*0.92,
     tunnelSide:branch.side,
     entryRailStartIndex:startIndex-2,
     entryRailEndIndex:endIndex+2,
