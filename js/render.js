@@ -608,68 +608,54 @@ function drawCoins() {
 
 function drawCar(car) {
   const lift=car.airHeight||0;
+  const angle=car.a;
+  const bodyLength=31,bodyWidth=17;
   if(lift>1) {
-    ctx.save();ctx.globalAlpha=0.18;ctx.fillStyle="#000000";
-    ctx.beginPath();ctx.ellipse(car.x,car.y,10+lift*.12,5+lift*.04,0,0,Math.PI*2);ctx.fill();
+    ctx.save();ctx.globalAlpha=0.2;ctx.fillStyle="#000000";
+    ctx.beginPath();ctx.ellipse(car.x,car.y,13+lift*.13,7+lift*.05,angle,0,Math.PI*2);ctx.fill();
     ctx.restore();
   }
   ctx.save();
-
   ctx.translate(car.x,car.y-lift);
-  ctx.rotate(car.a);
-
+  ctx.rotate(angle);
+  // Layered bodywork gives the racers visible height, bevels and wheel depth.
   if(car.nitroTimer>0) {
-    ctx.fillStyle="#00eaff";
-    ctx.shadowColor="#00eaff";
-    ctx.shadowBlur=15;
-
-    ctx.beginPath();
-    ctx.moveTo(-5,12);
-    ctx.lineTo(0,27+Math.random()*5);
-    ctx.lineTo(5,12);
-    ctx.fill();
-
+    ctx.shadowColor="#00eaff";ctx.shadowBlur=18;ctx.fillStyle="#8ffaff";
+    ctx.beginPath();ctx.moveTo(-5,bodyLength*.42);ctx.lineTo(0,bodyLength*.42+12+Math.random()*5);ctx.lineTo(5,bodyLength*.42);ctx.closePath();ctx.fill();
     ctx.shadowBlur=0;
   }
-
-  ctx.fillStyle="#06090d";
-
-  ctx.fillRect(-9,-11,3,7);
-  ctx.fillRect(6,-11,3,7);
-  ctx.fillRect(-9,4,3,7);
-  ctx.fillRect(6,4,3,7);
-
-  ctx.fillStyle=car.color;
-  ctx.shadowColor=car.color;
-  ctx.shadowBlur=10;
-
-  ctx.fillRect(-7,-14,14,28);
-
+  ctx.fillStyle="#05080d";
+  ctx.fillRect(-bodyWidth*.62,-bodyLength*.35,5,11);
+  ctx.fillRect(bodyWidth*.32,-bodyLength*.35,5,11);
+  ctx.fillRect(-bodyWidth*.62,bodyLength*.12,5,11);
+  ctx.fillRect(bodyWidth*.32,bodyLength*.12,5,11);
+  // Dark lower chassis and offset shadow create a raised 3D silhouette.
+  ctx.fillStyle="#080d17";ctx.beginPath();
+  ctx.moveTo(-bodyWidth*.52,-bodyLength*.48);ctx.lineTo(bodyWidth*.52,-bodyLength*.48);
+  ctx.lineTo(bodyWidth*.62,bodyLength*.38);ctx.lineTo(-bodyWidth*.62,bodyLength*.38);ctx.closePath();ctx.fill();
+  ctx.fillStyle=car.color;ctx.shadowColor=car.color;ctx.shadowBlur=12;
+  ctx.beginPath();ctx.moveTo(-bodyWidth*.43,-bodyLength*.5);ctx.lineTo(bodyWidth*.43,-bodyLength*.5);
+  ctx.lineTo(bodyWidth*.55,-bodyLength*.28);ctx.lineTo(bodyWidth*.5,bodyLength*.38);
+  ctx.lineTo(-bodyWidth*.5,bodyLength*.38);ctx.lineTo(-bodyWidth*.55,-bodyLength*.28);ctx.closePath();ctx.fill();
   ctx.shadowBlur=0;
-
-  ctx.fillStyle="#142c40";
-  ctx.fillRect(-5,-8,10,8);
-
-  ctx.fillStyle="white";
-  ctx.fillRect(-5,-12,3,2);
-  ctx.fillRect(2,-12,3,2);
-
+  // Raised cabin and windscreen.
+  ctx.fillStyle="#14283c";ctx.beginPath();
+  ctx.moveTo(-bodyWidth*.34,-bodyLength*.24);ctx.lineTo(bodyWidth*.34,-bodyLength*.24);
+  ctx.lineTo(bodyWidth*.29,bodyLength*.13);ctx.lineTo(-bodyWidth*.29,bodyLength*.13);ctx.closePath();ctx.fill();
+  ctx.fillStyle="#9deeff";ctx.globalAlpha=.78;ctx.beginPath();
+  ctx.moveTo(-bodyWidth*.28,-bodyLength*.2);ctx.lineTo(bodyWidth*.28,-bodyLength*.2);
+  ctx.lineTo(bodyWidth*.23,-bodyLength*.01);ctx.lineTo(-bodyWidth*.23,-bodyLength*.01);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=1;
+  // Hood highlight, front lamps and rear lights.
+  ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=1.3;
+  ctx.beginPath();ctx.moveTo(-bodyWidth*.34,bodyLength*.23);ctx.lineTo(bodyWidth*.34,bodyLength*.23);ctx.stroke();
+  ctx.fillStyle="#fff5c7";ctx.fillRect(-bodyWidth*.38,-bodyLength*.45,4,3);ctx.fillRect(bodyWidth*.15,-bodyLength*.45,4,3);
+  ctx.fillStyle="#ff3b61";ctx.fillRect(-bodyWidth*.38,bodyLength*.3,4,3);ctx.fillRect(bodyWidth*.15,bodyLength*.3,4,3);
   ctx.restore();
-
-  ctx.fillStyle="white";
-  ctx.font="10px Arial";
-  ctx.textAlign="center";
-
-  const label=car.id===myId
-    ?"YOU"
-    :car.isBot
-    ?"CPU"
-    :"RACER";
-
-  ctx.fillText(label,car.x,car.y-21-(car.airHeight||0));
-  ctx.textAlign="left";
+  ctx.fillStyle="white";ctx.font="bold 10px Arial";ctx.textAlign="center";
+  const label=car.id===myId?"YOU":car.isBot?"CPU":"RACER";
+  ctx.shadowColor="#000";ctx.shadowBlur=5;ctx.fillText(label,car.x,car.y-25-lift);ctx.shadowBlur=0;ctx.textAlign="left";
 }
-
 /* ======================================================
    25. EFFECTS
 ====================================================== */
