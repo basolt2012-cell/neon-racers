@@ -3,7 +3,7 @@
   const fallback=window.draw, canvas=document.getElementById("game3d");
   if(!window.THREE||!canvas){if(canvas)canvas.hidden=true;return;}
   const T=THREE;
-  let renderer,scene,camera,world,built=null,last=performance.now();
+  let renderer,scene,camera,world,built=null,last=performance.now(),cameraReady=false;
   const models=new Map(),coins=[];
   const V=(p,h=0)=>new T.Vector3(p.x-WORLD_WIDTH/2,h,p.y-WORLD_HEIGHT/2);
   const material=(color,roughness=.8,metalness=0,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra});
@@ -63,7 +63,7 @@
   }
   function build(track){
     while(world.children.length){const o=world.children[0];world.remove(o);o.traverse?.(m=>{m.geometry?.dispose();});}
-    models.clear();coins.length=0;built=track;
+    cameraReady=false;models.clear();coins.length=0;built=track;
     const ground=add(world,new T.PlaneGeometry(WORLD_WIDTH*1.8,WORLD_HEIGHT*1.8),material(track.grass||"#254333"),0,-3,0);ground.rotation.x=-Math.PI/2;
     const width=(track.roadWidth||110)*WORLD_SCALE;
     ribbon(track.samples,width+28,0,material(track.border||"#aab9c7"),world,true);
@@ -117,7 +117,7 @@
       fwd.set(Math.sin(player.a),0,-Math.cos(player.a)).normalize();
       const level=inCave?-42:0;
       camGoal.set(player.x-WORLD_WIDTH/2,level+76,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-122);
-      camPos.lerp(camGoal,1-Math.pow(.001,dt));camera.position.copy(camPos);
+      if(!cameraReady){camPos.copy(camGoal);cameraReady=true;}else camPos.lerp(camGoal,1-Math.pow(.001,dt));camera.position.copy(camPos);
       look.set(player.x-WORLD_WIDTH/2,level+7,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,48);camera.lookAt(look);
     }
     renderer.render(scene,camera);
