@@ -304,33 +304,13 @@ canvas {
 }
 
 
-/* Speed and race position stay pinned inside the 3D game viewport. */
-#raceOverlay {
-  position:absolute;
-  top:18px;
-  left:max(18px, calc((100% - 1100px)/2 + 18px));
-  z-index:5;
-  display:flex;
-  flex-wrap:wrap;
-  gap:7px;
-  max-width:calc(100% - 36px);
-  pointer-events:none;
-}
-#raceOverlay .hudItem {
-  background:transparent;
-  border:0;
-  border-radius:0;
-  padding:0;
-  box-shadow:none;
-  color:#fff;
-  font-weight:700;
-  text-shadow:0 2px 5px rgba(0,0,0,.95),0 0 8px rgba(0,234,255,.65);
-}
-#gameArea:fullscreen #raceOverlay {
-  top:12px;
-  left:12px;
-}
-@media(max-width:650px) {
-  #raceOverlay { top:12px; left:12px; gap:5px; }
-  #raceOverlay .hudItem { padding:6px 8px; font-size:12px; }
-}
+/* Large glanceable race instruments, anchored inside the 3D viewport. */
+#raceOverlay{position:absolute;top:16px;left:16px;z-index:5;display:flex;align-items:flex-start;gap:14px;pointer-events:none}
+#speedometer{width:112px;height:112px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 58%,rgba(13,29,47,.92) 0 55%,rgba(0,234,255,.16) 57% 62%,rgba(4,12,24,.9) 64%);border:3px solid #00eaff;box-shadow:0 0 14px rgba(0,234,255,.65),inset 0 0 15px rgba(0,234,255,.18);color:#fff;text-shadow:0 2px 5px #000}
+#speedometer .speedCaption,#positionDisplay .positionCaption{font-size:11px;font-weight:900;letter-spacing:2px;color:#9cefff}
+#speedometer #speed{font-size:36px;line-height:1;font-weight:900;font-variant-numeric:tabular-nums}
+#speedometer .speedUnit{font-size:10px;font-weight:800;letter-spacing:1.5px;color:#c8eaf2;margin-top:3px}
+#positionDisplay{min-width:74px;min-height:76px;padding:8px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:3px solid #ffe44d;background:rgba(5,13,25,.62);color:#fff;text-shadow:0 2px 5px #000}
+#positionDisplay #position{font-size:42px;line-height:1;font-weight:900;font-variant-numeric:tabular-nums}
+#gameArea:fullscreen #raceOverlay{top:14px;left:14px}
+@media(max-width:650px){#raceOverlay{top:10px;left:10px;gap:8px}#speedometer{width:88px;height:88px;border-width:2px}#speedometer #speed{font-size:29px}#positionDisplay{min-width:58px;min-height:62px;padding:5px}#positionDisplay #position{font-size:34px}}
