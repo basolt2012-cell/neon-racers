@@ -761,6 +761,9 @@ function hitUndergroundRailing(car,oldX,oldY) {
   };
 
   const samples=tunnel.samples;
+  // Resolve the player's current cave segment before checking stacked walls.
+  // This index is also used to ignore barriers on the other height level.
+  const currentIndex=nearestTrackIndex(car.x,car.y,samples);
   const travelX=car.dx*(car.v<0?-1:1),travelY=car.dy*(car.v<0?-1:1);
   for(const rail of tunnel.rails) {
     for(let i=0;i<rail.points.length-1;i++) {
