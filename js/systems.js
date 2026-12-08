@@ -614,13 +614,13 @@ function getInput(id) {
 
 function isOnRoad(x,y,layer="surface") {
   if(layer==="underground") {
-    return !!activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.samples)<=activeTrack.underground.width/2+1;
+    return !!activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.samples)<=activeTrack.underground.width/2+7;
   }
-  if(activeTrack.underground&&activeTrack.underground.entrancePath?.length>1&&distanceToOpenPath(x,y,activeTrack.underground.entrancePath)<=activeTrack.underground.entranceWidth/2+1) return true;
-  if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+1) return true;
+  if(activeTrack.underground&&activeTrack.underground.entrancePath?.length>1&&distanceToOpenPath(x,y,activeTrack.underground.entrancePath)<=activeTrack.underground.entranceWidth/2+7) return true;
+  if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+7) return true;
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false) continue;
-    if(distanceToOpenPath(x,y,shortcut.points)<=shortcut.width/2+1) return true;
+    if(distanceToOpenPath(x,y,shortcut.points)<=shortcut.width/2+7) return true;
   }
   return false;
 }
@@ -646,7 +646,7 @@ function checkCarRoad(car) {
   for(const point of points) if(isOnRoad(point[0],point[1],car.layer||"surface")) onRoad++;
   // Require most of the car footprint to overlap the road; checking only
   // the corners made narrow bends and road edges behave inconsistently.
-  return onRoad>=6;
+  return onRoad>=4 || isOnRoad(car.x,car.y,car.layer||"surface");
 }
 
 function nearestTrackIndex(x,y,samples=activeTrack.samples) {
@@ -731,6 +731,7 @@ function updateRaceGates(car,x0,y0,x1,y1) {
 
     if(crossedGate(gate,x0,y0,x1,y1)) {
       car.nextCheckpoint++;
+      car.lastCheckpointIndex=gate.index;
 
       addBurst(
         gate.x,gate.y,activeTrack.accent,9
@@ -754,6 +755,7 @@ function updateUndergroundRaceGates(car,x0,y0,x1,y1) {
   const gate=(tunnel.checkpointGates||[]).find(candidate=>candidate.checkpointIndex===car.nextCheckpoint);
   if(gate&&crossedGate(gate,x0,y0,x1,y1)) {
     car.nextCheckpoint++;
+    car.lastCheckpointIndex=Math.min(activeTrack.samples.length-1,tunnel.exitIndex+3);
     addBurst(gate.x,gate.y,activeTrack.accent,12);
   }
 }
@@ -928,6 +930,10 @@ function getBotInput(car) {
    13. RESET CAR
 ====================================================== */
 
+function resetCarAtCheckpoint(car) {
+  const index=Number.isInteger(car.lastCheckpointIndex)?car.lastCheckpointIndex:3;
+  resetCarAtNearestPoint(car,index);
+}
 function resetCarAtNearestPoint(car,preferredIndex=null) {
   const wasUnderground=car.layer==="underground";
   car.layer="surface";car.tunnelProgress=0;
@@ -969,7 +975,9 @@ function resetCarAtNearestPoint(car,preferredIndex=null) {
   car.dy=ty;
 
   car.v=0;
+  car.airTimer=0;car.airHeight=0;car.rampCooldown=90;
   car.grassPenaltyTimer=0;
+  car.onRoad=true;
 }
 
 /* ======================================================
@@ -1079,7 +1087,7 @@ function updateCar(car,input) {
   }
 
   if(input.reset&&!car.resetWasDown) {
-    resetCarAtNearestPoint(car);
+    resetCarAtCheckpoint(car);
   }
 
   car.resetWasDown=!!input.reset;
@@ -1668,7 +1676,7 @@ function updateHUD() {
   if(!car) return;
 
   document.getElementById("speed").textContent=
-    "Speed: "+Math.round(Math.abs(car.v)*20);
+    String(Math.round(Math.abs(car.v)*20));
 
   document.getElementById("lap").textContent=
     "Lap: "+Math.min(car.laps+1,TOTAL_LAPS)+"/"+TOTAL_LAPS;
@@ -1698,7 +1706,7 @@ function updateHUD() {
   const rank=list.findIndex(c=>c.id===myId)+1;
 
   document.getElementById("position").textContent=
-    "Position: "+rank+"/"+list.length;
+    String(rank);
 
   const elapsed=car.finished
     ?car.totalTime
