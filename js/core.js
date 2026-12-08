@@ -617,14 +617,31 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
 
   // The cave has three true over/under crossings. Each crossing stores
   // the sample ranges for its lower and upper tunnel decks.
+  // Hide only the portion of the opposite deck that physically overlaps
+  // the current crossing. Use world distance rather than a fixed sample count:
+  // sample spacing changes with the generated cave geometry.
+  const crossingHalfLength=tunnelWidth*0.72;
+  const sampleRangeByDistance=(index,halfLength)=>{
+    let start=index,end=index,distance=0;
+    while(start>0&&distance<halfLength){
+      distance+=Math.hypot(samples[start].x-samples[start-1].x,samples[start].y-samples[start-1].y);
+      start--;
+    }
+    distance=0;
+    while(end<samples.length-1&&distance<halfLength){
+      distance+=Math.hypot(samples[end+1].x-samples[end].x,samples[end+1].y-samples[end].y);
+      end++;
+    }
+    return [start,end];
+  };
   const crossings=[
     {lower:11,upper:247,x:151.5,y:430.0},
     {lower:76,upper:312,x:594.0,y:496.4},
     {lower:119,upper:347,x:867.5,y:394.9}
   ].map(crossing=>({
     ...crossing,
-    lowerRange:[Math.max(0,crossing.lower-15),crossing.lower+15],
-    upperRange:[Math.max(0,crossing.upper-15),crossing.upper+15]
+    lowerRange:sampleRangeByDistance(crossing.lower,crossingHalfLength),
+    upperRange:sampleRangeByDistance(crossing.upper,crossingHalfLength)
   }));
 
   const checkpointGates=[0.17,0.39,0.62,0.84].map((fraction,i)=>({
