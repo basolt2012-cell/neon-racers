@@ -29,8 +29,9 @@
     for(let i=0;i<samples.length;i++){
       const a=samples[Math.max(0,i-1)],b=samples[Math.min(samples.length-1,i+1)],p=samples[i];
       const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
-      pos.push(p.x-WORLD_WIDTH/2+nx*width/2,height,p.y-WORLD_HEIGHT/2+ny*width/2);
-      pos.push(p.x-WORLD_WIDTH/2-nx*width/2,height,p.y-WORLD_HEIGHT/2-ny*width/2);
+      const h=typeof height==="function"?height(i,samples.length):height;
+      pos.push(p.x-WORLD_WIDTH/2+nx*width/2,h,p.y-WORLD_HEIGHT/2+ny*width/2);
+      pos.push(p.x-WORLD_WIDTH/2-nx*width/2,h,p.y-WORLD_HEIGHT/2-ny*width/2);
       if(i){const q=(i-1)*2,r=i*2;idx.push(q,r,q+1,q+1,r,r+1);}
     }
     if(closed){const q=(samples.length-1)*2;idx.push(q,0,q+1, q+1,0,1);}
@@ -38,7 +39,7 @@
   }
   function tube(points,radius,mat,parent,height=8){
     if(!points||points.length<2)return;
-    const curve=new T.CatmullRomCurve3(points.map(p=>V(p,height)));
+    const curve=new T.CatmullRomCurve3(points.map((p,i)=>V(p,typeof height==="function"?height(i,points.length):height)));
     add(parent,new T.TubeGeometry(curve,Math.max(12,points.length),radius,6,false),mat);
   }
   function tree(x,z,size,kind){
@@ -86,11 +87,17 @@
     for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,13));world.add(g);coins.push({src:c,mesh:g});}
     for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,8,z);}
     if(track.underground?.samples){
-      const cave=new T.Group();cave.position.y=-42;world.add(cave);
-      ribbon(track.underground.samples,track.underground.width+22,0,dark,cave);
-      ribbon(track.underground.samples,track.underground.width,1,material(track.kind==="snow"?"#405d80":"#35483b"),cave);
-      for(const rail of track.underground.rails||[])tube(rail.points,2,metal,cave,9);
-      for(const rock of track.underground.rocks||[])add(cave,new T.DodecahedronGeometry(rock.size||12),material(track.kind==="snow"?"#708eae":"#4b5547"),rock.x-WORLD_WIDTH/2,-4,rock.y-WORLD_HEIGHT/2);
+      const cave=new T.Group();world.add(cave);
+      const tunnel=track.underground,exitStart=tunnel.exitConnectorStart??Math.floor(tunnel.samples.length*.88);
+      const caveHeight=(i,total)=>-52+48*Math.max(0,Math.min(1,(i-exitStart)/Math.max(1,total-1-exitStart)));
+      cave.userData.heightAt=(progress)=>caveHeight(Math.max(0,Math.min(tunnel.samples.length-1,progress)),tunnel.samples.length);
+      ribbon(tunnel.samples,tunnel.width+22,(i,n)=>caveHeight(i,n),dark,cave);
+      ribbon(tunnel.samples,tunnel.width,(i,n)=>caveHeight(i,n)+1,material(track.kind==="snow"?"#405d80":"#35483b"),cave);
+      for(const rail of tunnel.rails||[])tube(rail.points,2,metal,cave,(i,n)=>caveHeight(i,n)+9);
+      for(const rock of tunnel.rocks||[]){
+        const near=tunnel.samples.reduce((best,p,i)=>{const d=(p.x-rock.x)**2+(p.y-rock.y)**2;return d<best.d?{d,i}:{d:best.d,i:best.i};},{d:Infinity,i:0});
+        add(cave,new T.DodecahedronGeometry(rock.size||12),material(track.kind==="snow"?"#708eae":"#4b5547"),rock.x-WORLD_WIDTH/2,caveHeight(near.i,tunnel.samples.length)-4,rock.y-WORLD_HEIGHT/2);
+      }
       cave.visible=false;world.userData.cave=cave;
     }else world.userData.cave=null;
   }
@@ -107,19 +114,23 @@
     for(const id of Object.keys(cars)){
       const c=cars[id];let m=models.get(id);if(!m){m=carModel(c);models.set(id,m);}
       const cave=c.layer==="underground"&&activeTrack.underground;
-      m.position.set(c.x-WORLD_WIDTH/2,(cave?-42:0)+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
+      const tunnel=activeTrack.underground;
+      const caveY=cave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(c.tunnelProgress||0):0;
+      m.position.set(c.x-WORLD_WIDTH/2,(cave?caveY:0)+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
       m.rotation.y=-c.a;m.userData.flames.forEach(f=>f.visible=c.nitroTimer>0);
-      m.visible=cave===inCave;
+      m.visible=id===myId||cave===inCave;
     }
     for(const [id,m] of models)if(!cars[id]){world.remove(m);models.delete(id);}
     for(const item of coins){item.mesh.visible=!inCave&&item.src.active;item.mesh.rotation.y+=dt*1.8;}
     if(player){
       fwd.set(Math.sin(player.a),0,-Math.cos(player.a)).normalize();
-      const level=inCave?-42:0;
-      camGoal.set(player.x-WORLD_WIDTH/2,level+76,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-122);
+      const level=inCave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(player.tunnelProgress||0):0;
+      const cameraLift=inCave?43:76,followDistance=inCave?105:122;
+      camGoal.set(player.x-WORLD_WIDTH/2,level+cameraLift,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-followDistance);
       if(!cameraReady){camPos.copy(camGoal);cameraReady=true;}else camPos.lerp(camGoal,1-Math.pow(.001,dt));camera.position.copy(camPos);
-      look.set(player.x-WORLD_WIDTH/2,level+7,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,48);camera.lookAt(look);
+      look.set(player.x-WORLD_WIDTH/2,level+6,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,inCave?42:48);camera.lookAt(look);
     }
+    if(typeof updateFinishPanel==="function")updateFinishPanel();
     renderer.render(scene,camera);
   }
   window.draw=draw3D;resize();
