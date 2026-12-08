@@ -82,7 +82,8 @@ function drawEditorPreview() {
     c.strokeStyle=theme.road;c.lineWidth=width;c.stroke();
     c.strokeStyle=theme.accent;c.lineWidth=2;c.setLineDash([12,12]);c.stroke();c.setLineDash([]);
   }
-  editorObjects.filter(o=>o.type!=="checkpoint").forEach(o=>drawEditorObject(c,o));
+  editorObjects.filter(o=>!["checkpoint","gap"].includes(o.type)).forEach(o=>drawEditorObject(c,o));
+  editorObjects.filter(o=>o.type==="gap").forEach(o=>{c.save();c.strokeStyle="#ff6b4a";c.lineWidth=22;c.setLineDash([12,8]);c.beginPath();c.moveTo(o.x-52,o.y);c.lineTo(o.x+52,o.y);c.stroke();c.setLineDash([]);c.fillStyle="#fff";c.font="bold 13px Arial";c.textAlign="center";c.fillText("JUMP GAP",o.x,o.y-17);c.restore();});
   editorObjects.filter(o=>o.type==="checkpoint").forEach((o,i)=>{c.save();c.strokeStyle="#00eaff";c.lineWidth=5;c.beginPath();c.arc(o.x,o.y,15,0,Math.PI*2);c.stroke();c.fillStyle="#fff";c.font="bold 12px Arial";c.textAlign="center";c.fillText("CP"+(i+1),o.x,o.y+4);c.restore();});
   drawEditorWallSections(c);
   if(editorTool==="roadWall"&&editorPoints.length>1){c.save();c.fillStyle="rgba(0,234,255,.16)";for(const w of editorWallSections){const p=editorPoints[w.segment],q=editorPoints[(w.segment+1)%editorPoints.length];if(p&&q){c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.lineWidth=Number(document.getElementById("editorRoadWidth").value)+20;c.strokeStyle="#00eaff";c.stroke();}}c.restore();}
@@ -109,7 +110,7 @@ function drawEditorWallSections(c) {
 function selectEditorTool(tool){
   editorTool=tool;editorWallStart=null;
   document.querySelectorAll(".editorItem").forEach(b=>b.classList.toggle("active",b.dataset.tool===tool));
-  document.getElementById("editorHelp").textContent=tool==="road"?"Tap the map to add road control points in order.":tool==="erase"?"Tap an object, wall section or road point to delete it.":"Selected: "+tool+". "+(tool==="roadWall"?"Tap a road section to toggle its guardrails.":tool==="checkpoint"?"Tap the road where this checkpoint should go.":"Tap the map to place this item.");
+  document.getElementById("editorHelp").textContent=tool==="road"?"Tap the map to add road control points in order.":tool==="erase"?"Tap an object, wall section or road point to delete it.":"Selected: "+tool+". "+(tool==="roadWall"?"Tap a road section to toggle its guardrails.":tool==="checkpoint"?"Tap the road where this checkpoint should go.":tool==="gap"?"Place the gap across a straight section; a launch ramp will be added before it.":"Tap the map to place this item.");
   drawEditorPreview();
 }
 function nearestEditorSegment(point){
