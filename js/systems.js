@@ -677,6 +677,24 @@ function nearestTrackIndex(x,y,samples=activeTrack.samples) {
   return index;
 }
 
+// Keep the cave's sample lookup close to the car's known progress. At an
+// over/under crossing, a global nearest-point search can jump to the other
+// deck because both levels occupy almost the same screen coordinates.
+function nearestTrackIndexNear(x,y,samples,expectedIndex=0,windowSize=48) {
+  const start=Math.max(0,Math.floor(expectedIndex)-windowSize);
+  const end=Math.min(samples.length-1,Math.floor(expectedIndex)+windowSize);
+  let best=Infinity,index=start;
+  for(let i=start;i<=end;i++) {
+    const dx=samples[i].x-x,dy=samples[i].y-y;
+    const distance=dx*dx+dy*dy;
+    if(distance<best) {
+      best=distance;
+      index=i;
+    }
+  }
+  return index;
+}
+
 /* ======================================================
    11. CHECKPOINT SYSTEM
 ====================================================== */
@@ -763,7 +781,7 @@ function hitUndergroundRailing(car,oldX,oldY) {
   const samples=tunnel.samples;
   // Resolve the player's current cave segment before checking stacked walls.
   // This index is also used to ignore barriers on the other height level.
-  const currentIndex=nearestTrackIndex(car.x,car.y,samples);
+  const currentIndex=nearestTrackIndexNear(car.x,car.y,samples,car.tunnelProgress||0,48);
   const travelX=car.dx*(car.v<0?-1:1),travelY=car.dy*(car.v<0?-1:1);
   for(const rail of tunnel.rails) {
     for(let i=0;i<rail.points.length-1;i++) {
@@ -772,8 +790,8 @@ function hitUndergroundRailing(car,oldX,oldY) {
       if(!centerA||!centerB)continue;
       // At a stacked crossing, walls from the other deck are non-solid.
       const otherDeck=(tunnel.crossings||[]).some(c=>{
-        const onLower=Math.abs(currentIndex-c.lower)<22;
-        const onUpper=Math.abs(currentIndex-c.upper)<22;
+        const onLower=currentIndex>=c.lowerRange[0]&&currentIndex<=c.lowerRange[1];
+        const onUpper=currentIndex>=c.upperRange[0]&&currentIndex<=c.upperRange[1];
         return (onLower&&i>=c.upperRange[0]&&i<=c.upperRange[1])||
                (onUpper&&i>=c.lowerRange[0]&&i<=c.lowerRange[1]);
       });
@@ -1260,7 +1278,7 @@ function updateCar(car,input) {
 
   // Rejoin the normal map near the end, just before its finish line.
   if(layerAtStart==="underground"&&tunnel&&car.layer==="underground") {
-    const index=nearestTrackIndex(car.x,car.y,tunnel.samples);
+    const index=nearestTrackIndexNear(car.x,car.y,tunnel.samples,car.tunnelProgress||0,48);
     car.tunnelProgress=Math.max(car.tunnelProgress||0,index);
     const last=tunnel.samples.length-1,end=tunnel.samples[last];
     if(car.tunnelProgress>=last-4&&Math.hypot(car.x-end.x,car.y-end.y)<tunnel.width/2+34) {
