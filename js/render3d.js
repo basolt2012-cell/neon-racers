@@ -62,6 +62,32 @@
     for(const x of [-5,5]){const f=add(g,new T.ConeGeometry(2.5,13,7),material("#20dfff",.2,.1,{emissive:"#00cfff",emissiveIntensity:2}),x,5,26);f.rotation.x=-Math.PI/2;f.visible=false;g.userData.flames.push(f);}
     world.add(g);return g;
   }
+  function gateMarker(parent,gate,roadWidth,label,color,kind="bar"){
+    if(!gate)return;
+    const g=new T.Group();g.position.copy(V(gate,0));g.rotation.y=Math.atan2(gate.tx,gate.ty);parent.add(g);
+    const glow=material(color,.3,.2,{emissive:color,emissiveIntensity:1.6});
+    const dark=material("#101a29",.5,.35);
+    const half=roadWidth*.52;
+    if(kind==="arch"){
+      add(g,new T.BoxGeometry(7,48,7),glow,-half,24,0);
+      add(g,new T.BoxGeometry(7,48,7),glow,half,24,0);
+      add(g,new T.BoxGeometry(roadWidth+18,7,8),dark,0,49,0);
+      add(g,new T.BoxGeometry(roadWidth+10,2,9),glow,0,51,0);
+    }else{
+      for(const z of [-roadWidth*.34,0,roadWidth*.34]){
+        const stripe=add(g,new T.BoxGeometry(5,1.2,roadWidth*.23),glow,0,1.8,z);
+        stripe.rotation.y=0;
+      }
+      add(g,new T.BoxGeometry(roadWidth*.94,1.1,4),dark,0,1.1,0);
+      if(kind==="ramp"){
+        const ramp=add(g,new T.BoxGeometry(roadWidth*.76,5,27),dark,0,3,-4);
+        ramp.rotation.x=-.17;
+        for(const x of [-roadWidth*.25,roadWidth*.25])add(g,new T.BoxGeometry(4,1,23),glow,x,6,-4);
+        add(g,new T.ConeGeometry(4,11,6),glow,0,10,-15);
+      }
+    }
+    return g;
+  }
   function build(track){
     while(world.children.length){const o=world.children[0];world.remove(o);o.traverse?.(m=>{m.geometry?.dispose();});}
     cameraReady=false;models.clear();coins.length=0;built=track;
@@ -86,6 +112,12 @@
     for(const d of track.placedDecorations||[]){const x=d.x-WORLD_WIDTH/2,z=d.y-WORLD_HEIGHT/2;if(d.type==="tree")tree(x,z,(d.size||28)/28,track.kind);else add(world,new T.DodecahedronGeometry((d.size||20)*.55),material("#74818c"),x,7,z);}
     for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,13));world.add(g);coins.push({src:c,mesh:g});}
     for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,8,z);}
+    // Roadside gameplay markers that were present in the 2D renderer.
+    const markers=new T.Group();world.add(markers);
+    gateMarker(markers,track.finishGate,width,"FINISH","#ffe44d","arch");
+    for(const gate of track.checkpointGates||[])gateMarker(markers,gate,width,"CHECKPOINT","#00dfff","arch");
+    for(const gate of track.boostPads||[])gateMarker(markers,gate,width,"BOOST",track.accent||"#00eaff","bar");
+    for(const ramp of track.ramps||[])if(ramp.active!==false)gateMarker(markers,ramp,width,"RAMP","#ffb347","ramp");
     if(track.underground?.samples){
       const tunnel=track.underground;
       // Draw the generated Y-branch on the surface and give its mouth a clear portal.
@@ -110,10 +142,28 @@
       }
       const cave=new T.Group();world.add(cave);
       const rampStart=Math.floor(tunnel.samples.length*.76);
-      const caveHeight=(i,total)=>-52+52*Math.max(0,Math.min(1,(i-rampStart)/Math.max(1,total-1-rampStart)));
+      const baseHeight=(i,total)=>-52+52*Math.max(0,Math.min(1,(i-rampStart)/Math.max(1,total-1-rampStart)));
+      // Separate the over/under crossings vertically so the road never visually merges.
+      const crossingLift=(i)=>{
+        let lift=0;
+        for(const crossing of tunnel.crossings||[]){
+          const bump=(range,amount)=>{
+            if(!range||i<range[0]||i>range[1])return 0;
+            const t=(i-range[0])/Math.max(1,range[1]-range[0]);
+            return amount*Math.sin(Math.PI*t);
+          };
+          lift+=bump(crossing.upperRange,25);
+          lift-=bump(crossing.lowerRange,5);
+        }
+        return lift;
+      };
+      const caveHeight=(i,total)=>baseHeight(i,total)+crossingLift(i);
       cave.userData.heightAt=(progress)=>caveHeight(Math.max(0,Math.min(tunnel.samples.length-1,progress)),tunnel.samples.length);
-      ribbon(tunnel.samples,tunnel.width+22,(i,n)=>caveHeight(i,n),dark,cave);
-      ribbon(tunnel.samples,tunnel.width,(i,n)=>caveHeight(i,n)+1,material(track.kind==="snow"?"#405d80":"#35483b"),cave);
+      ribbon(tunnel.samples,tunnel.width+22,(i,n)=>caveHeight(i,n)-.4,dark,cave);
+      ribbon(tunnel.samples,tunnel.width,(i,n)=>caveHeight(i,n)+.8,material(track.kind==="snow"?"#405d80":"#35483b"),cave);
+      // A continuous luminous centre guide makes the route readable through bends and crossings.
+      const guidePoints=tunnel.samples.filter((p,i)=>i%3===0).map((p)=>V(p,caveHeight(tunnel.samples.indexOf(p),tunnel.samples.length)+2.2));
+      if(guidePoints.length>1)add(cave,new T.TubeGeometry(new T.CatmullRomCurve3(guidePoints),guidePoints.length*2,1.15,5,false),material("#b8f5ff",.25,.1,{emissive:"#56dfff",emissiveIntensity:1.3}));
       for(const rail of tunnel.rails||[])tube(rail.points,2,metal,cave,(i,n)=>caveHeight(i,n)+9);
       for(const rock of tunnel.rocks||[]){
         const near=tunnel.samples.reduce((best,p,i)=>{const d=(p.x-rock.x)**2+(p.y-rock.y)**2;return d<best.d?{d,i}:{d:best.d,i:best.i};},{d:Infinity,i:0});
