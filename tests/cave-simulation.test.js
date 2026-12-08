@@ -93,7 +93,8 @@ const coreFunctions = [
 ].map((name) => extractFunction(coreSource, name));
 const systemFunctions = [
   "nearestTrackIndexNear",
-  "hitUndergroundRailing"
+  "hitUndergroundRailing",
+  "updateCar"
 ].map((name) => extractFunction(systemsSource, name));
 
 const sandbox = {
@@ -105,7 +106,17 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(
   coreFunctions.concat(systemFunctions).join("\n") +
-    "\nlet activeTrack = {};\nfunction setActiveTrack(track) { activeTrack = track; }",
+    "\nconst NORMAL_TOP_SPEED = 7.2;\nconst NORMAL_ACCELERATION = 0.052;\n" +
+    "const NORMAL_TURN_SPEED = 0.040;\nconst DRIFT_TURN_SPEED = 0.035;\n" +
+    "const DRIFT_ANGLE = 0.75;\nconst DRIFT_GRIP = 0.04;\nconst NORMAL_GRIP = 0.34;\n" +
+    "const NITRO_TARGET_SPEED = 8.4;\nconst NITRO_MAX_PUSH = 0.045;\nconst NITRO_RESPONSE = 0.025;\n" +
+    "let activeTrack = {}; let smoke = []; let skidMarks = []; let particles = [];\n" +
+    "function setActiveTrack(track) { activeTrack = track; }\n" +
+    "function checkCarRoad() { return true; } function resetCarAtNearestPoint() {}\n" +
+    "function addBurst() {} function hitCornerRailing() { return false; }\n" +
+    "function hitPlacedWall() { return false; } function hitObstacle() { return false; }\n" +
+    "function hitTrackEnemy() { return false; } function updateUndergroundRaceGates() {}\n" +
+    "function updateRaceGates() {} function checkPickups() {}",
   sandbox
 );
 
@@ -139,6 +150,43 @@ function makeCarAt(point, before, after, progress) {
     tunnelProgress: progress
   };
 }
+
+
+test("car physics accelerates, steers, and brakes", () => {
+  sandbox.setActiveTrack({
+    lowGravity: false,
+    magnetic: false,
+    ramps: [],
+    samples: [],
+    accent: "#00eaff"
+  });
+  const car = {
+    x: 500, y: 500, a: 0, dx: 0, dy: -1, v: 0,
+    onRoad: true, layer: "surface", finished: false,
+    rampCooldown: 0, enemyCooldown: 0, airTimer: 0,
+    airHeight: 0, resetWasDown: false, nitroWasDown: false,
+    nitroTimer: 0, nitroCooldown: 0, grassPenaltyTimer: 0,
+    obstacleCooldown: 0, score: 0
+  };
+
+  for (let frame = 0; frame < 120; frame++) {
+    sandbox.updateCar(car, { up: true });
+  }
+  const acceleratedSpeed = car.v;
+  assert.ok(acceleratedSpeed > 5, "Accelerator did not build speed");
+  assert.ok(Math.hypot(car.x - 500, car.y - 500) > 100, "Car did not move");
+
+  const angleBeforeSteering = car.a;
+  for (let frame = 0; frame < 30; frame++) {
+    sandbox.updateCar(car, { up: true, left: true });
+  }
+  assert.ok(car.a < angleBeforeSteering, "Left steering did not turn the car");
+
+  for (let frame = 0; frame < 20; frame++) {
+    sandbox.updateCar(car, { down: true });
+  }
+  assert.ok(car.v < acceleratedSpeed, "Brake did not reduce speed");
+});
 
 for (const [definitionIndex, kind] of [[12, "jungle"], [13, "snow"]]) {
   const definition = trackDefinitions[definitionIndex];
