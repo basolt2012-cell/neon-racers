@@ -715,12 +715,16 @@ function generateTrack(def,index) {
     for(let i=0;i<samples.length;i++){const d=(samples[i].x-x)**2+(samples[i].y-y)**2;if(d<bestDistance){bestDistance=d;best=i;}}
     return best;
   });
-  const checkpointIndices=manualCheckpointIndices.slice();
-  for(let i=1;checkpointIndices.length<requestedCheckpointCount&&i<=requestedCheckpointCount*3;i++){
-    const candidate=Math.floor(samples.length*i/(requestedCheckpointCount*3+1));
-    if(!checkpointIndices.some(index=>Math.abs(index-candidate)<8))checkpointIndices.push(candidate);
+  // Built-in tracks retain their original, evenly distributed checkpoint layout.
+  // Custom tracks use placed gates plus evenly spaced automatic gates to meet the requested count.
+  const checkpointIndices=def.isCustom?manualCheckpointIndices.slice():CHECKPOINT_FRACTIONS.map(f=>Math.floor(samples.length*f));
+  if(def.isCustom){
+    for(let i=1;checkpointIndices.length<requestedCheckpointCount&&i<=requestedCheckpointCount*4;i++){
+      const candidate=Math.floor(samples.length*i/(requestedCheckpointCount+1));
+      if(!checkpointIndices.some(index=>Math.abs(index-candidate)<8))checkpointIndices.push(candidate);
+    }
   }
-  if(!checkpointIndices.length)checkpointIndices.push(Math.floor(samples.length/2));
+  if(!checkpointIndices.length)checkpointIndices.push(Math.floor(samples.length*0.5));
   checkpointIndices.sort((a,b)=>a-b);
   const checkpointGates=checkpointIndices.map((index,i)=>createGate(samples,index,"CP"+(i+1)));
 
