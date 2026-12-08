@@ -760,9 +760,21 @@ function hitUndergroundRailing(car,oldX,oldY) {
     return {x:a.x+t*dx,y:a.y+t*dy};
   };
 
+  const samples=tunnel.samples;
+  const travelX=car.dx*(car.v<0?-1:1),travelY=car.dy*(car.v<0?-1:1);
   for(const rail of tunnel.rails) {
     for(let i=0;i<rail.points.length-1;i++) {
       const a=rail.points[i],b=rail.points[i+1];
+      const centerA=samples[i],centerB=samples[i+1];
+      if(!centerA||!centerB)continue;
+      // A wall is solid only beside the same local stretch of road. At a
+      // self-crossing, ignore walls belonging to a different direction of track.
+      const centerPoint=closestOnSegment(car.x,car.y,centerA,centerB);
+      const centerDistance=Math.hypot(car.x-centerPoint.x,car.y-centerPoint.y);
+      if(centerDistance>tunnel.width/2+CAR_WIDTH+3)continue;
+      const tx=centerB.x-centerA.x,ty=centerB.y-centerA.y,tlen=Math.hypot(tx,ty)||1;
+      const alignment=Math.abs((travelX*tx+travelY*ty)/tlen);
+      if(alignment<0.52)continue;
       const point=closestOnSegment(car.x,car.y,a,b);
       const distance=Math.hypot(car.x-point.x,car.y-point.y);
       if(distance<nearestDistance)nearestDistance=distance,nearest={a,b,point,side:rail.side};
