@@ -92,13 +92,19 @@ function drawUndergroundTrack(tunnel,player) {
     if(onLower)hidden.push(crossing.upperRange);
     else if(onUpper)hidden.push(crossing.lowerRange);
   }
-  const visible=(index)=>!hidden.some(range=>index>=range[0]&&index<=range[1]);
+  const visible=(index)=>{
+    for(let i=0;i<hidden.length;i++)if(index>=hidden[i][0]&&index<=hidden[i][1])return false;
+    return true;
+  };
+  // Reuse original sample objects instead of allocating hundreds of clones
+  // on every animation frame.
   const strokeRoute=(drawSegment)=>{
-    let run=[];
-    const flush=()=>{if(run.length>1)drawSegment(run);run=[];};
+    let run=[],first=-1,last=-1;
+    const flush=()=>{if(last-first>0)drawSegment(first,last);first=-1;last=-1;};
     for(let i=0;i<tunnel.samples.length;i++){
       if(!visible(i)){flush();continue;}
-      run.push({...tunnel.samples[i],index:i});
+      if(first<0)first=i;
+      last=i;
     }
     flush();
   };
@@ -106,10 +112,14 @@ function drawUndergroundTrack(tunnel,player) {
   ctx.lineCap="round";ctx.lineJoin="round";
   // Render only the cave level. When the racer is at an over/under
   // crossing, omit the other deck so it cannot appear through this level.
-  strokeRoute(points=>{path(points);ctx.strokeStyle="#060b14";ctx.lineWidth=tunnel.width+30;ctx.stroke();});
-  strokeRoute(points=>{path(points);ctx.strokeStyle=crystal?"#496b9d":"#53604c";ctx.lineWidth=tunnel.width+16;ctx.stroke();});
-  strokeRoute(points=>{path(points);ctx.strokeStyle=crystal?"#283b59":"#303b34";ctx.lineWidth=tunnel.width;ctx.stroke();});
-  strokeRoute(points=>{path(points);ctx.strokeStyle=crystal?"#83cfff":"#b9bd7a";ctx.lineWidth=2;ctx.setLineDash([12,17]);ctx.stroke();ctx.setLineDash([]);});
+  const pathRange=(first,last)=>{
+    ctx.beginPath();ctx.moveTo(tunnel.samples[first].x,tunnel.samples[first].y);
+    for(let i=first+1;i<=last;i++)ctx.lineTo(tunnel.samples[i].x,tunnel.samples[i].y);
+  };
+  strokeRoute((first,last)=>{pathRange(first,last);ctx.strokeStyle="#060b14";ctx.lineWidth=tunnel.width+30;ctx.stroke();});
+  strokeRoute((first,last)=>{pathRange(first,last);ctx.strokeStyle=crystal?"#496b9d":"#53604c";ctx.lineWidth=tunnel.width+16;ctx.stroke();});
+  strokeRoute((first,last)=>{pathRange(first,last);ctx.strokeStyle=crystal?"#283b59":"#303b34";ctx.lineWidth=tunnel.width;ctx.stroke();});
+  strokeRoute((first,last)=>{pathRange(first,last);ctx.strokeStyle=crystal?"#83cfff":"#b9bd7a";ctx.lineWidth=2;ctx.setLineDash([12,17]);ctx.stroke();ctx.setLineDash([]);});
 
   // Alternate checkpoint for the surface CP3. Either gate advances the
   // same race checkpoint index, so racers never need to collect both.
@@ -132,8 +142,7 @@ function drawUndergroundTrack(tunnel,player) {
   }
 
   for(const rail of tunnel.rails||[]) {
-    const strokeRail=()=>strokeRoute(points=>{
-      const first=points[0].index,last=points[points.length-1].index;
+    const strokeRail=()=>strokeRoute((first,last)=>{
       ctx.beginPath();ctx.moveTo(rail.points[first].x,rail.points[first].y);
       for(let i=first+1;i<=last;i++)ctx.lineTo(rail.points[i].x,rail.points[i].y);
     });
