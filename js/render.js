@@ -82,13 +82,15 @@ function drawUndergroundTrack(tunnel,player) {
     ctx.fillStyle=crystal?"#283b52":"#303a2e";
     ctx.beginPath();ctx.arc(rock.x,rock.y,rock.size,0,Math.PI*2);ctx.fill();
   }
-  const nearest=player?nearestTrackIndex(player.x,player.y,tunnel.samples):-1;
+  // Use the car's continuous route progress, not a global nearest-point
+  // search: the latter can select the opposite deck at the exact crossing.
+  const currentIndex=player?Math.max(0,Math.min(tunnel.samples.length-1,Math.floor(player.tunnelProgress||0))):-1;
   const hidden=[];
   for(const crossing of tunnel.crossings||[]) {
-    const nearLower=Math.abs(nearest-crossing.lower)<22;
-    const nearUpper=Math.abs(nearest-crossing.upper)<22;
-    if(nearLower)hidden.push(crossing.upperRange);
-    else if(nearUpper)hidden.push(crossing.lowerRange);
+    const onLower=currentIndex>=crossing.lowerRange[0]&&currentIndex<=crossing.lowerRange[1];
+    const onUpper=currentIndex>=crossing.upperRange[0]&&currentIndex<=crossing.upperRange[1];
+    if(onLower)hidden.push(crossing.upperRange);
+    else if(onUpper)hidden.push(crossing.lowerRange);
   }
   const visible=(index)=>!hidden.some(range=>index>=range[0]&&index<=range[1]);
   const strokeRoute=(drawSegment)=>{
