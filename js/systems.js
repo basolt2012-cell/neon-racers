@@ -783,8 +783,11 @@ function hitUndergroundRailing(car,oldX,oldY) {
   // Restrict checks to nearby segments; scanning the entire cave twice per
   // frame was needlessly expensive on lower-powered devices.
   const currentIndex=Math.max(0,Math.min(samples.length-2,Math.floor(car.tunnelProgress||0)));
-  const first=Math.max(0,currentIndex-24);
-  const last=Math.min(samples.length-2,currentIndex+24);
+  // The car advances only a small fraction of a sample per frame.
+  // A tight local window prevents nearby switchbacks near the exit ramp
+  // from being mistaken for the wall beside the car's current road segment.
+  const first=Math.max(0,currentIndex-4);
+  const last=Math.min(samples.length-2,currentIndex+4);
   const travelX=car.dx*(car.v<0?-1:1),travelY=car.dy*(car.v<0?-1:1);
   for(const rail of tunnel.rails) {
     for(let i=first;i<=last;i++) {
