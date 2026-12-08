@@ -92,6 +92,9 @@ button:hover {
   justify-content:center;
   align-items:center;
   width:100%;
+  perspective:1250px;
+  perspective-origin:50% 42%;
+  overflow:visible;
 }
 
 canvas {
@@ -100,8 +103,12 @@ canvas {
   height:auto;
   margin:8px auto;
   border:2px solid #00eaff;
-  border-radius:9px;
+  border-radius:12px;
   background:#183b2c;
+  transform:rotateX(28deg) scale(1.035);
+  transform-origin:50% 58%;
+  box-shadow:0 22px 35px rgba(0,0,0,.58),0 0 24px rgba(0,234,255,.22);
+  backface-visibility:hidden;
 }
 
 .small {
@@ -239,6 +246,7 @@ canvas {
   max-height:100%;
   margin:0;
   object-fit:contain;
+  transform:rotateX(22deg) scale(1.015);
 }
 
 #gameArea:fullscreen #leaderboard,
@@ -258,6 +266,8 @@ canvas {
 }
 
 @media(max-width:650px) {
+  #canvasWrap { perspective:950px; }
+  #canvasWrap canvas { transform:rotateX(22deg) scale(1.01); }
   #mobileControls {
     display:grid;
   }
