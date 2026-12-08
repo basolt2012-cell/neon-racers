@@ -862,6 +862,7 @@ function completeLap(car) {
 
   car.lapStartTime=now;
   car.nextCheckpoint=0;
+  car.lastCheckpointIndex=3;
 
   addBurst(
     activeTrack.finishGate.x,
@@ -1317,6 +1318,18 @@ function updateCar(car,input) {
         addBurst(car.x,car.y,activeTrack.accent,10);
         break;
       }
+    }
+  }
+
+  // A gap is a real break in the road: only a launched car can cross it.
+  if(car.layer!=="underground"&&(activeTrack.gaps||[]).length){
+    const progressIndex=nearestTrackIndex(car.x,car.y);
+    const gap=(activeTrack.gaps||[]).find(item=>progressIndex>=item.startIndex&&progressIndex<=item.endIndex);
+    if(gap&&car.airTimer<=0){
+      const fallX=car.x,fallY=car.y;
+      resetCarAtCheckpoint(car);
+      addBurst(fallX,fallY,"#ff9b54",18);
+      return;
     }
   }
 
