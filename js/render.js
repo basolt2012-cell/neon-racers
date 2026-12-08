@@ -75,9 +75,7 @@ function drawCornerRailings() {
 function drawUndergroundTrack(tunnel) {
   ctx.save();
   const crystal=tunnel.kind==="snow";
-  const bg=ctx.createLinearGradient(0,0,0,WORLD_HEIGHT);
-  bg.addColorStop(0,crystal?"#101a35":"#14231f");bg.addColorStop(1,crystal?"#211b3c":"#241f25");
-  ctx.fillStyle=bg;ctx.fillRect(0,0,WORLD_WIDTH,WORLD_HEIGHT);
+  // Cave track stays on the lower layer of the shared map.
   for(const rock of tunnel.rocks||[]) {
     ctx.save();ctx.translate(rock.x,rock.y);
     if(crystal) {
@@ -822,22 +820,26 @@ function draw() {
   const player=cars[myId];
   const inTunnel=player?.layer==="underground"&&!!activeTrack.underground;
   ctx.save();ctx.translate(cameraX,cameraY);
-  if(inTunnel)drawUndergroundTrack(activeTrack.underground);
-  else {drawTrack();drawTunnelEntranceMarker();}
-  drawEffects();
-  for(const id in cars) {
-    const car=cars[id];
-    if(inTunnel?(car.layer==="underground"):(car.layer!=="underground"))drawCar(car);
+  drawTrack();
+  if(activeTrack.underground) {
+    // Draw the cave road first, then redraw the surface road and rails above it.
+    drawUndergroundTrack(activeTrack.underground);
+    ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
+    drawTrackPath();ctx.strokeStyle="#111923";ctx.lineWidth=activeTrack.roadWidth+15;ctx.stroke();
+    drawTrackPath();ctx.strokeStyle=activeTrack.border;ctx.lineWidth=activeTrack.roadWidth+6;ctx.stroke();
+    drawTrackPath();ctx.strokeStyle=activeTrack.road;ctx.lineWidth=activeTrack.roadWidth;ctx.stroke();
+    drawCornerRailings();
+    drawTrackPath();ctx.strokeStyle="#f1d56d";ctx.lineWidth=2;ctx.setLineDash([18,16]);ctx.stroke();ctx.setLineDash([]);
+    ctx.restore();drawTunnelEntranceMarker();
   }
+  drawEffects();
+  // Lower-level racers are painted first, so surface racers sit visually above.
+  for(const id in cars)if(cars[id].layer==="underground")drawCar(cars[id]);
+  for(const id in cars)if(cars[id].layer!=="underground")drawCar(cars[id]);
   ctx.restore();
   ctx.save();ctx.fillStyle="white";ctx.font="bold 17px Arial";ctx.shadowColor="#000000";ctx.shadowBlur=5;
-  ctx.fillText(activeTrack.name+(inTunnel?" — UNDERGROUND":""),18,25);ctx.restore();
-  if(inTunnel) {
-    ctx.save();ctx.fillStyle="rgba(5,10,22,0.78)";ctx.fillRect(WIDTH/2-210,42,420,38);
-    ctx.strokeStyle=activeTrack.accent;ctx.lineWidth=1.5;ctx.strokeRect(WIDTH/2-210,42,420,38);
-    ctx.fillStyle="#ffffff";ctx.font="bold 15px Arial";ctx.textAlign="center";
-    ctx.fillText("UNDERGROUND LEVEL  •  FOLLOW THE TUNNEL TO THE EXIT",WIDTH/2,66);ctx.restore();
-  } else if(player&&activeTrack.underground&&player.nextCheckpoint>=2) {
+  ctx.fillText(activeTrack.name,18,25);ctx.restore();
+  if(!inTunnel&&player&&activeTrack.underground&&player.nextCheckpoint>=2) {
     const p=activeTrack.underground.surfaceEntry;
     if(Math.hypot(player.x-p.x,player.y-p.y)<82) {
       ctx.save();ctx.fillStyle="rgba(5,10,22,0.82)";ctx.fillRect(WIDTH/2-150,45,300,42);
