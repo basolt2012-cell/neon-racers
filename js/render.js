@@ -846,9 +846,8 @@ function draw() {
     if(activeTrack.underground)drawTunnelEntranceMarker();
   }
   drawEffects();
-  // Lower-level racers are painted first, so surface racers sit visually above.
-  for(const id in cars)if(cars[id].layer==="underground")drawCar(cars[id]);
-  for(const id in cars)if(cars[id].layer!=="underground")drawCar(cars[id]);
+  // Racers on the other height level are hidden completely.
+  for(const id in cars)if((cars[id].layer==="underground")===inTunnel)drawCar(cars[id]);
   ctx.restore();
   ctx.save();ctx.fillStyle="white";ctx.font="bold 17px Arial";ctx.shadowColor="#000000";ctx.shadowBlur=5;
   ctx.fillText(activeTrack.name,18,25);ctx.restore();
