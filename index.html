@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Neon Racers</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -152,7 +153,8 @@
   </div>
 
   <div id="canvasWrap">
-    <canvas id="game" width="1000" height="650"></canvas>
+    <canvas id="game" width="1000" height="650" aria-hidden="true"></canvas>
+    <canvas id="game3d" width="1000" height="650" aria-label="3D racing view"></canvas>
   </div>
 
   <div id="finishPanel" class="finishPanel" style="display:none">
@@ -199,6 +201,7 @@
 <script src="js/core.js"></script>
 <script src="js/systems.js"></script>
 <script src="js/render.js"></script>
+<script src="js/render3d.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
