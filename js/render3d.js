@@ -93,8 +93,9 @@
     cameraReady=false;models.clear();coins.length=0;built=track;
     const ground=add(world,new T.PlaneGeometry(WORLD_WIDTH*1.8,WORLD_HEIGHT*1.8),material(track.grass||"#254333"),0,-3,0);ground.rotation.x=-Math.PI/2;
     const width=(track.roadWidth||110)*WORLD_SCALE;
-    ribbon(track.samples,width+28,0,material(track.border||"#aab9c7"),world,true);
-    ribbon(track.samples,width,.9,material(track.road||"#394353"),world,true);
+    const roadHeight=Number(track.elevation)||0;
+    ribbon(track.samples,width+28,roadHeight,material(track.border||"#aab9c7"),world,true);
+    ribbon(track.samples,width,roadHeight+.9,material(track.road||"#394353"),world,true);
     const center=track.samples.filter((p,i)=>i%12===0);tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,2);
     const dark=material("#111a27",.65,.25),metal=material("#b4c3ce",.42,.45);
     for(const rail of track.railings||[]){const pts=[];for(const s of rail.segments||[])pts.push(s.a,s.b);if(pts.length>1){tube(pts,3,dark,world,8);tube(pts,1.2,metal,world,14);}}
@@ -113,7 +114,7 @@
     for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,13));world.add(g);coins.push({src:c,mesh:g});}
     for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,8,z);}
     // Roadside gameplay markers that were present in the 2D renderer.
-    const markers=new T.Group();world.add(markers);
+    const markers=new T.Group();markers.position.y=roadHeight;world.add(markers);
     gateMarker(markers,track.finishGate,width,"FINISH","#ffe44d","arch");
     for(const gate of track.checkpointGates||[])gateMarker(markers,gate,width,"CHECKPOINT","#00dfff","arch");
     for(const gate of track.boostPads||[])gateMarker(markers,gate,width,"BOOST",track.accent||"#00eaff","bar");
@@ -187,7 +188,7 @@
       const cave=c.layer==="underground"&&activeTrack.underground;
       const tunnel=activeTrack.underground;
       const caveY=cave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(c.tunnelProgress||0):0;
-      m.position.set(c.x-WORLD_WIDTH/2,(cave?caveY:0)+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
+      m.position.set(c.x-WORLD_WIDTH/2,(cave?caveY:(Number(activeTrack.elevation)||0))+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
       m.rotation.y=-c.a;m.userData.flames.forEach(f=>f.visible=c.nitroTimer>0);
       m.visible=id===myId||cave===inCave;
     }
