@@ -707,14 +707,17 @@ function generateTrack(def,index) {
     }
   }
 
-  const checkpointGates=
-    CHECKPOINT_FRACTIONS.map((fraction,i)=>{
-      return createGate(
-        samples,
-        Math.floor(samples.length*fraction),
-        "CP"+(i+1)
-      );
-    });
+  const customCheckpointObjects=def.isCustom?(def.editorObjects||[]).filter(o=>o.type==="checkpoint"):[];
+  const requestedCheckpointCount=Math.max(1,Math.min(12,Number(def.checkpointCount)||6));
+  const checkpointIndices=customCheckpointObjects.length
+    ?customCheckpointObjects.map(o=>{
+      const x=o.x*WORLD_SCALE,y=o.y*WORLD_SCALE;
+      let best=0,bestDistance=Infinity;
+      for(let i=0;i<samples.length;i++){const d=(samples[i].x-x)**2+(samples[i].y-y)**2;if(d<bestDistance){bestDistance=d;best=i;}}
+      return best;
+    }).sort((a,b)=>a-b)
+    :Array.from({length:requestedCheckpointCount},(_,i)=>Math.floor(samples.length*(i+1)/(requestedCheckpointCount+1)));
+  const checkpointGates=checkpointIndices.map((index,i)=>createGate(samples,index,"CP"+(i+1)));
 
   const finishGate=createGate(
     samples,
@@ -824,6 +827,7 @@ function generateTrack(def,index) {
     ...def,
     index,
     samples,
+    elevation:Number(def.elevation)||0,
     checkpointGates,
     finishGate,
     boostPads,
