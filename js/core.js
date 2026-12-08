@@ -1035,6 +1035,7 @@ function makeCar(id,slot,color,isBot=false) {
 
     laps:0,
     nextCheckpoint:0,
+    lastCheckpointIndex:3,
 
     lastProgressIndex:0,
     botProgressIndex:index,
