@@ -79,7 +79,12 @@ function drawUndergroundTrack(tunnel) {
   // Cave scenery is kept off the surface layer so it cannot cover bridges.
   const path=()=>{ctx.beginPath();ctx.moveTo(tunnel.samples[0].x,tunnel.samples[0].y);for(let i=1;i<tunnel.samples.length;i++)ctx.lineTo(tunnel.samples[i].x,tunnel.samples[i].y);};
   ctx.lineCap="round";ctx.lineJoin="round";
-  path();ctx.strokeStyle="#060b14";ctx.lineWidth=tunnel.width+30;ctx.stroke();
+  // Recessed cavern cutaway: a broad dark cavity and rocky rim sit below
+  // the terrain. The surface road is redrawn afterwards as the upper deck.
+  path();ctx.strokeStyle="#070b10";ctx.lineWidth=tunnel.width+142;ctx.stroke();
+  path();ctx.strokeStyle=crystal?"#35445e":"#394137";ctx.lineWidth=tunnel.width+126;ctx.stroke();
+  path();ctx.strokeStyle=crystal?"#172338":"#202820";ctx.lineWidth=tunnel.width+106;ctx.stroke();
+  path();ctx.strokeStyle="#080d14";ctx.lineWidth=tunnel.width+30;ctx.stroke();
   path();ctx.strokeStyle=crystal?"#496b9d":"#53604c";ctx.lineWidth=tunnel.width+16;ctx.stroke();
   path();ctx.strokeStyle=crystal?"#283b59":"#303b34";ctx.lineWidth=tunnel.width;ctx.stroke();
   path();ctx.strokeStyle=crystal?"#83cfff":"#b9bd7a";ctx.lineWidth=2;ctx.setLineDash([12,17]);ctx.stroke();ctx.setLineDash([]);
