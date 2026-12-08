@@ -42,8 +42,8 @@
   <button onclick="openMultiplayerLobby()">Multiplayer</button>
   <button onclick="openMapEditor()">MAP EDITOR</button>
 
-  <div id="controlSettings">
-    <strong>KEYBINDS</strong>
+  <details id="controlSettings">
+    <summary>KEYBINDS</summary>
     <span class="small">Change any control below before starting a race. Press Escape to cancel a key change.</span>
     <div class="bindingGrid">
       <span>Accelerate</span><button type="button" data-bind="up">Change</button>
@@ -56,7 +56,7 @@
       <span>Toggle fullscreen</span><strong class="keybindFixed">F</strong>
     </div>
     <span id="bindingStatus" class="small" aria-live="polite">Default controls: WASD / arrows, Space, Shift, R. Press F for fullscreen.</span>
-  </div>
+  </details>
 
   <div id="mapEditor" style="display:none">
     <h2>MAP EDITOR</h2>
