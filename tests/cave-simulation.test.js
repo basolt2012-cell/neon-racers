@@ -47,7 +47,7 @@ function extractFunction(source, name) {
       i++;
       continue;
     }
-    if (char === "'" || char === '"' || char === "\`") {
+    if (char === "'" || char === '"' || char.charCodeAt(0) === 96) {
       quote = char;
       continue;
     }
