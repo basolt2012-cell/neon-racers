@@ -388,7 +388,7 @@ function startGame() {
   document.getElementById("gameArea").style.display="block";
   document.getElementById("preRacePanel").style.display="block";
   document.getElementById("startRaceButton").style.display=hostMode?"inline-block":"none";
-  document.getElementById("preRaceTitle").textContent=hostMode?"RACE LOBBY":"WAITING FOR HOST";
+  document.getElementById("preRaceTitle").textContent=hostMode?"RACE LOBBY":soloMode?"GET READY!":"WAITING FOR HOST";
   paused=false;
   raceStarted=false;
   countdownActive=false;
