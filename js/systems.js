@@ -614,48 +614,39 @@ function getInput(id) {
 
 function isOnRoad(x,y,layer="surface") {
   if(layer==="underground") {
-    return !!activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.samples)<=activeTrack.underground.width/2+5;
+    return !!activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.samples)<=activeTrack.underground.width/2+1;
   }
-  if(activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.entrancePath)<=activeTrack.underground.entranceWidth/2+7) return true;
-  if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+5) return true;
+  if(activeTrack.underground&&activeTrack.underground.entrancePath?.length>1&&distanceToOpenPath(x,y,activeTrack.underground.entrancePath)<=activeTrack.underground.entranceWidth/2+1) return true;
+  if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+1) return true;
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false) continue;
-    if(distanceToOpenPath(x,y,shortcut.points)<=shortcut.width/2+5) return true;
+    if(distanceToOpenPath(x,y,shortcut.points)<=shortcut.width/2+1) return true;
   }
   return false;
 }
 
 function checkCarRoad(car) {
-  const fx=Math.sin(car.a);
-  const fy=-Math.cos(car.a);
-
-  const sx=Math.cos(car.a);
-  const sy=Math.sin(car.a);
-
-  const front=CAR_LENGTH/2-2;
-  const side=CAR_WIDTH/2-1;
-
-  const corners=[
-    [car.x+fx*front+sx*side,
-     car.y+fy*front+sy*side],
-
-    [car.x+fx*front-sx*side,
-     car.y+fy*front-sy*side],
-
-    [car.x-fx*front+sx*side,
-     car.y-fy*front+sy*side],
-
-    [car.x-fx*front-sx*side,
-     car.y-fy*front-sy*side]
+  const fx=Math.sin(car.a),fy=-Math.cos(car.a);
+  const sx=Math.cos(car.a),sy=Math.sin(car.a);
+  // Match the visible 3D body (about 22 x 38 world units), not the
+  // smaller legacy 2D collision box.
+  const front=18,side=9.5;
+  const points=[
+    [car.x,car.y],
+    [car.x+fx*front+sx*side,car.y+fy*front+sy*side],
+    [car.x+fx*front-sx*side,car.y+fy*front-sy*side],
+    [car.x-fx*front+sx*side,car.y-fy*front+sy*side],
+    [car.x-fx*front-sx*side,car.y-fy*front-sy*side],
+    [car.x+fx*front,car.y+fy*front],
+    [car.x-fx*front,car.y-fy*front],
+    [car.x+sx*side,car.y+sy*side],
+    [car.x-sx*side,car.y-sy*side]
   ];
-
-  let count=0;
-
-  for(const p of corners) {
-    if(isOnRoad(p[0],p[1],car.layer||"surface")) count++;
-  }
-
-  return count>=3;
+  let onRoad=0;
+  for(const point of points) if(isOnRoad(point[0],point[1],car.layer||"surface")) onRoad++;
+  // Require most of the car footprint to overlap the road; checking only
+  // the corners made narrow bends and road edges behave inconsistently.
+  return onRoad>=6;
 }
 
 function nearestTrackIndex(x,y,samples=activeTrack.samples) {
