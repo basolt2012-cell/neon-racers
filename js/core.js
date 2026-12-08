@@ -578,6 +578,25 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
   }
   samples.push({...points[points.length-1]});
 
+  // Build a gradual exit ramp that physically meets the surface road.
+  const exitPosition={...surfaceSamples[Math.min(count-1,exitIndex+3)]};
+  const caveEnd=samples[samples.length-1];
+  const caveBefore=samples[Math.max(0,samples.length-5)];
+  const caveLen=Math.hypot(caveEnd.x-caveBefore.x,caveEnd.y-caveBefore.y)||1;
+  const caveTangent={x:(caveEnd.x-caveBefore.x)/caveLen,y:(caveEnd.y-caveBefore.y)/caveLen};
+  const surfaceFrame=tangentAt(Math.min(count-1,exitIndex+3));
+  const connectorDistance=Math.hypot(exitPosition.x-caveEnd.x,exitPosition.y-caveEnd.y);
+  const control1={x:caveEnd.x+caveTangent.x*connectorDistance*.34,y:caveEnd.y+caveTangent.y*connectorDistance*.34};
+  const control2={x:exitPosition.x-surfaceFrame.tx*connectorDistance*.34,y:exitPosition.y-surfaceFrame.ty*connectorDistance*.34};
+  const exitConnectorStart=samples.length-1;
+  for(let j=1;j<=36;j++) {
+    const t=j/36,u=1-t;
+    samples.push({
+      x:u*u*u*caveEnd.x+3*u*u*t*control1.x+3*u*t*t*control2.x+t*t*t*exitPosition.x,
+      y:u*u*u*caveEnd.y+3*u*u*t*control1.y+3*u*t*t*control2.y+t*t*t*exitPosition.y
+    });
+  }
+
   const tunnelWidth=Math.max(88,roadWidth*0.98);
   const railOffset=tunnelWidth/2+13;
   const rails=[-1,1].map(side=>({
@@ -612,7 +631,7 @@ function createUndergroundLevel(surfaceSamples,roadWidth,kind) {
     entryRailEndIndex:endIndex+2,
     exitRailStartIndex:exitIndex-4,
     exitRailEndIndex:exitIndex+4,
-    exitPosition:surfaceSamples[Math.min(count-1,exitIndex+3)],
+    exitPosition,exitConnectorStart,
     checkpointGates,
     entranceTangent,
     approachPosition,approachTangent
