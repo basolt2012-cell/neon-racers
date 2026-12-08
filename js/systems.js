@@ -893,36 +893,111 @@ const BOT_DIFFICULTY_SETTINGS={
 };
 
 function getBotInput(car) {
-  const samples=activeTrack.samples,count=samples.length;
+  const track=activeTrack,samples=track.samples,count=samples.length;
   const settings=BOT_DIFFICULTY_SETTINGS[cpuDifficulty]||BOT_DIFFICULTY_SETTINGS.easy;
-  const botNumber=Number((car.id.match(/\d+/)||["1"])[0])||1;
-  let index=Number.isInteger(car.botProgressIndex)?car.botProgressIndex:nearestTrackIndex(car.x,car.y);
-  let best=index,bestDistance=Infinity;
-  const searchBack=10,searchAhead=Math.max(70,Math.floor(count*0.16));
-  for(let offset=-searchBack;offset<=searchAhead;offset++){
-    const i=(index+offset+count)%count,p=samples[i],d=(p.x-car.x)**2+(p.y-car.y)**2;
-    if(d<bestDistance){bestDistance=d;best=i;}
+  const botNumber=Number((car.id.match(/\\d+/)||["1"])[0])||1;
+  const lookAhead=Math.max(12,Math.floor(settings.lookAhead+Math.min(Math.max(car.v,0),5)));
+  let targetBase=null,targetTangent=null,routeIndex=0;
+
+  // Once inside the cave, follow its own ordered centerline. A global
+  // surface-track lookup would pull the bot toward overlapping surface bends.
+  if(car.layer==="underground"&&track.underground) {
+    const cave=track.underground,cs=cave.samples;
+    routeIndex=Math.max(0,Math.min(cs.length-1,Math.floor(car.tunnelProgress||0)));
+    const targetIndex=Math.min(cs.length-1,routeIndex+lookAhead);
+    targetBase=cs[targetIndex];
+    const before=cs[Math.max(0,targetIndex-3)],after=cs[Math.min(cs.length-1,targetIndex+3)];
+    targetTangent={x:after.x-before.x,y:after.y-before.y};
+  } else {
+    let index=Number.isInteger(car.botProgressIndex)?car.botProgressIndex:nearestTrackIndex(car.x,car.y);
+    let best=index,bestDistance=Infinity;
+    for(let offset=-16;offset<=Math.max(90,Math.floor(count*.2));offset++) {
+      const i=(index+offset+count)%count,p=samples[i],d=(p.x-car.x)**2+(p.y-car.y)**2;
+      if(d<bestDistance){bestDistance=d;best=i;}
+    }
+    if(bestDistance>(track.roadWidth*2.8)**2)best=nearestTrackIndex(car.x,car.y);
+    car.botProgressIndex=best;
+    routeIndex=best;
+
+    // Follow the Y-branch into the cave when the entrance is nearby.
+    const tunnel=track.underground;
+    if(tunnel?.entrancePath?.length>1) {
+      const first=tunnel.entrancePath[0];
+      const pathDistance=distanceToOpenPath(car.x,car.y,tunnel.entrancePath);
+      const startDistance=Math.hypot(car.x-first.x,car.y-first.y);
+      if(pathDistance<track.roadWidth*1.75||startDistance<track.roadWidth*2.1) {
+        let pi=0,pd=Infinity;
+        for(let i=0;i<tunnel.entrancePath.length;i++){
+          const p=tunnel.entrancePath[i],d=(p.x-car.x)**2+(p.y-car.y)**2;
+          if(d<pd){pd=d;pi=i;}
+        }
+        const ti=Math.min(tunnel.entrancePath.length-1,pi+Math.max(5,Math.floor(lookAhead*.65)));
+        targetBase=tunnel.entrancePath[ti];
+        const before=tunnel.entrancePath[Math.max(0,ti-3)],after=tunnel.entrancePath[Math.min(tunnel.entrancePath.length-1,ti+3)];
+        targetTangent={x:after.x-before.x,y:after.y-before.y};
+      }
+    }
+
+    if(!targetBase) {
+      // Reduce lane wandering so the full car stays clear of barriers and
+      // obstacles, especially on narrow sections and at sharp corners.
+      const before=samples[(best+lookAhead-3+count)%count];
+      const targetIndex=(best+lookAhead)%count,target=samples[targetIndex];
+      const after=samples[(targetIndex+3)%count];
+      let tx=after.x-before.x,ty=after.y-before.y;
+      const len=Math.hypot(tx,ty)||1;tx/=len;ty/=len;
+      const lane=(botNumber%3-1)*Math.min(settings.laneOffset*.28,track.roadWidth*.055)
+        +Math.sin(performance.now()/1700+botNumber*1.9)*Math.min(settings.laneWobble*.18,track.roadWidth*.025);
+      targetBase={x:target.x-ty*lane,y:target.y+tx*lane};
+      targetTangent={x:tx,y:ty};
+    }
   }
-  if(bestDistance>(activeTrack.roadWidth*2.4)**2) best=nearestTrackIndex(car.x,car.y);
-  car.botProgressIndex=best;
-  const lookAhead=Math.max(18,Math.floor(settings.lookAhead+Math.min(Math.max(car.v,0),5)*1.5));
-  const targetIndex=(best+lookAhead)%count,targetBase=samples[targetIndex];
-  const before=samples[(targetIndex-3+count)%count],after=samples[(targetIndex+3)%count];
-  let tx=after.x-before.x,ty=after.y-before.y;
-  const tangentLength=Math.hypot(tx,ty)||1;tx/=tangentLength;ty/=tangentLength;
-  const lane=(botNumber%3-1)*Math.min(settings.laneOffset,activeTrack.roadWidth*0.16)+Math.sin(performance.now()/1050+botNumber*1.9)*Math.min(settings.laneWobble,activeTrack.roadWidth*0.08);
-  const target={x:targetBase.x-ty*lane,y:targetBase.y+tx*lane};
-  const desired=Math.atan2(target.x-car.x,-(target.y-car.y)),error=normalizeAngle(desired-car.a),corner=Math.abs(error);
-  const speedLimit=settings.maxSpeed+Math.sin(performance.now()/1700+botNumber)*0.18;
+
+  // Aim slightly away from an obstacle if it lies directly ahead on the
+  // bot's projected line. Generated hazards sit near the road edge.
+  if(car.layer!=="underground") {
+    const tx=targetTangent.x,ty=targetTangent.y,nx=-ty,ny=tx;
+    for(const obstacle of track.obstacles||[]) {
+      const ahead=(obstacle.x-car.x)*tx+(obstacle.y-car.y)*ty;
+      const side=(obstacle.x-car.x)*nx+(obstacle.y-car.y)*ny;
+      if(ahead>0&&ahead<95&&Math.abs(side)<track.roadWidth*.42) {
+        const evade=side>=0?-1:1;
+        targetBase={x:targetBase.x+nx*evade*26,y:targetBase.y+ny*evade*26};
+      }
+    }
+  }
+
+  // Line up with the next jump ramp and hold enough speed to activate it.
+  let approachingRamp=false;
+  if(car.layer!=="underground") {
+    let nearestRamp=null,nearestAhead=Infinity;
+    for(const ramp of track.ramps||[]) {
+      if(ramp.active===false)continue;
+      const ahead=((ramp.index-routeIndex+count)%count);
+      if(ahead<nearestAhead&&ahead<Math.max(lookAhead+34,58)){nearestAhead=ahead;nearestRamp=ramp;}
+    }
+    if(nearestRamp) {
+      const d=Math.hypot(nearestRamp.x-car.x,nearestRamp.y-car.y);
+      if(d<145) {
+        approachingRamp=true;
+        const blend=Math.max(0,Math.min(.82,(145-d)/100));
+        targetBase={x:targetBase.x*(1-blend)+nearestRamp.x*blend,y:targetBase.y*(1-blend)+nearestRamp.y*blend};
+      }
+    }
+  }
+
+  const desired=Math.atan2(targetBase.x-car.x,-(targetBase.y-car.y));
+  const error=normalizeAngle(desired-car.a),corner=Math.abs(error);
+  const speedLimit=approachingRamp?Math.max(settings.maxSpeed,5.9):settings.maxSpeed;
   car.botStuckFrames=car.v<0.45?(car.botStuckFrames||0)+1:0;
-  if(car.botStuckFrames>150){resetCarAtNearestPoint(car,car.botProgressIndex);car.botStuckFrames=0;}
+  if(car.botStuckFrames>105){resetCarAtNearestPoint(car,car.botProgressIndex);car.botStuckFrames=0;}
   return {
-    up:(corner<1.12&&car.v<speedLimit)||car.v<2.5,
-    down:corner>settings.brakeAngle+0.12&&car.v>settings.brakeSpeed,
-    left:error<-settings.steerDeadZone,
-    right:error>settings.steerDeadZone,
-    drift:corner>settings.driftAngle+0.12&&car.v>3.1&&car.onRoad,
-    nitro:corner<0.20&&car.v>3.4&&car.nitroCooldown<=0&&car.v<speedLimit,
+    up:(corner<1.25&&car.v<speedLimit)||car.v<2.8||approachingRamp&&corner<.65&&car.v<5.9,
+    down:corner>settings.brakeAngle&&car.v>settings.brakeSpeed,
+    left:error<-.12,
+    right:error>.12,
+    drift:corner>settings.driftAngle+.18&&car.v>3.3&&car.onRoad,
+    nitro:corner<.16&&car.v>3.5&&car.nitroCooldown<=0&&car.v<speedLimit&&!approachingRamp,
     reset:false
   };
 }
