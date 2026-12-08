@@ -747,8 +747,9 @@ function generateTrack(def,index) {
     ...createGate(samples,Math.floor(samples.length*fraction),"RAMP"),
     id:i,active:true
   }));
+  // Keep gaps short enough for the standard jump arc to clear comfortably.
   const gaps=(def.gapFractions||[]).map((fraction,i)=>{
-    const center=Math.floor(samples.length*fraction),half=8;
+    const center=Math.floor(samples.length*fraction),half=3;
     const startIndex=Math.max(0,center-half),endIndex=Math.min(samples.length-1,center+half),rampIndex=Math.max(0,startIndex-3);
     ramps.push({...createGate(samples,rampIndex,"JUMP"),id:"gap-"+i,active:true});
     return {id:i,startIndex,endIndex,rampIndex,centerIndex:center};
@@ -757,7 +758,7 @@ function generateTrack(def,index) {
     const x=object.x*WORLD_SCALE,y=object.y*WORLD_SCALE;
     let center=0,bestDistance=Infinity;
     for(let i=0;i<samples.length;i++){const d=(samples[i].x-x)**2+(samples[i].y-y)**2;if(d<bestDistance){bestDistance=d;center=i;}}
-    const half=Math.max(5,Math.min(14,Math.round((object.size||120)/18)));
+    const half=Math.max(2,Math.min(6,Math.round((object.size||120)/55)));
     const startIndex=Math.max(0,center-half),endIndex=Math.min(samples.length-1,center+half),rampIndex=Math.max(0,startIndex-3);
     ramps.push({...createGate(samples,rampIndex,"JUMP"),id:"editor-gap-"+gaps.length,active:true});
     gaps.push({id:"editor-gap-"+gaps.length,startIndex,endIndex,rampIndex,centerIndex:center});
