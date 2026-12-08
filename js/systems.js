@@ -1082,7 +1082,7 @@ function updateCar(car,input) {
   if(car.enemyCooldown>0) car.enemyCooldown--;
   if(car.airTimer>0) {
     car.airTimer--;
-    car.airHeight=Math.sin((1-car.airTimer/42)*Math.PI)*28;
+    car.airHeight=Math.sin((1-car.airTimer/60)*Math.PI)*38;
   } else {
     car.airHeight=0;
   }
@@ -1305,17 +1305,19 @@ function updateCar(car,input) {
     }
   }
 
-  // Launch only when the car reaches a ramp travelling along its direction.
-  if(car.airTimer<=0&&car.rampCooldown<=0&&car.onRoad&&car.v>2.4) {
+  // Detect ramps across the whole movement step so fast cars cannot skip
+  // the small trigger zone between frames. The ramp must be approached forward.
+  if(car.airTimer<=0&&car.rampCooldown<=0&&car.onRoad&&car.v>2.0) {
     for(const ramp of activeTrack.ramps||[]) {
-      const distance=Math.hypot(car.x-ramp.x,car.y-ramp.y);
+      if(ramp.active===false)continue;
+      const moveDistance=pointSegmentDistance(ramp.x,ramp.y,oldX,oldY,car.x,car.y);
       const alignment=car.dx*ramp.tx+car.dy*ramp.ty;
-      if(ramp.active!==false&&distance<25&&alignment>0.35) {
-        car.airTimer=42;
+      if(moveDistance<31&&alignment>0.12) {
+        car.airTimer=60;
         car.airHeight=0;
-        car.rampCooldown=170;
-        car.v=Math.min(NORMAL_TOP_SPEED+1.0,car.v+0.8);
-        addBurst(car.x,car.y,activeTrack.accent,10);
+        car.rampCooldown=150;
+        car.v=Math.min(NORMAL_TOP_SPEED+1.5,car.v+1.0);
+        addBurst(car.x,car.y,activeTrack.accent,14);
         break;
       }
     }
