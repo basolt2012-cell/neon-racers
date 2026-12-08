@@ -23,7 +23,7 @@
     const sun=new T.DirectionalLight(0xfff0d4,2.2);sun.position.set(-350,650,-280);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
     world=new T.Group();scene.add(world);
   }catch(e){console.warn("3D graphics unavailable; falling back to 2D.",e);canvas.hidden=true;return;}
-  function ribbon(samples,width,height,mat,parent,closed=false){
+  function ribbon(samples,width,height,mat,parent,closed=false,gaps=[]){
     if(!samples||samples.length<2)return;
     const pos=[],idx=[];
     for(let i=0;i<samples.length;i++){
@@ -32,9 +32,9 @@
       const h=typeof height==="function"?height(i,samples.length):height;
       pos.push(p.x-WORLD_WIDTH/2+nx*width/2,h,p.y-WORLD_HEIGHT/2+ny*width/2);
       pos.push(p.x-WORLD_WIDTH/2-nx*width/2,h,p.y-WORLD_HEIGHT/2-ny*width/2);
-      if(i){const q=(i-1)*2,r=i*2;idx.push(q,r,q+1,q+1,r,r+1);}
+      if(i){const omitted=(gaps||[]).some(g=>i-1>=g.startIndex&&i<=g.endIndex);if(!omitted){const q=(i-1)*2,r=i*2;idx.push(q,r,q+1,q+1,r,r+1);}}
     }
-    if(closed){const q=(samples.length-1)*2;idx.push(q,0,q+1, q+1,0,1);}
+    if(closed){const q=(samples.length-1)*2;const omit=(gaps||[]).some(g=>g.startIndex===0||g.endIndex===samples.length-1);if(!omit)idx.push(q,0,q+1,q+1,0,1);}
     const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();add(parent,g,mat);
   }
   function tube(points,radius,mat,parent,height=8){
