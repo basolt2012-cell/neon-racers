@@ -87,9 +87,30 @@
     for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,13));world.add(g);coins.push({src:c,mesh:g});}
     for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,8,z);}
     if(track.underground?.samples){
+      const tunnel=track.underground;
+      // Draw the generated Y-branch on the surface and give its mouth a clear portal.
+      if(tunnel.entrancePath?.length>1){
+        const mouth=new T.Group();world.add(mouth);
+        ribbon(tunnel.entrancePath,tunnel.entranceWidth*WORLD_SCALE+18,.45,material("#9aa9b9"),mouth);
+        ribbon(tunnel.entrancePath,tunnel.entranceWidth*WORLD_SCALE,1.2,material(track.road||"#394353"),mouth);
+        const end=tunnel.entrancePath[tunnel.entrancePath.length-1];
+        const tangent=tunnel.entranceTangent||{x:0,y:1};
+        const portal=new T.Group();
+        portal.position.set(end.x-WORLD_WIDTH/2,0,end.y-WORLD_HEIGHT/2);
+        portal.rotation.y=Math.atan2(tangent.x,tangent.y);
+        mouth.add(portal);
+        const portalWidth=tunnel.width+28,portalHeight=78;
+        const stone=material("#263448",.72,.18),glow=material(track.accent||"#00eaff",.28,.25,{emissive:track.accent||"#00eaff",emissiveIntensity:1.35});
+        add(portal,new T.BoxGeometry(10,portalHeight,12),stone,-portalWidth/2,portalHeight/2,0);
+        add(portal,new T.BoxGeometry(10,portalHeight,12),stone,portalWidth/2,portalHeight/2,0);
+        add(portal,new T.BoxGeometry(portalWidth+10,12,14),stone,0,portalHeight,0);
+        add(portal,new T.BoxGeometry(portalWidth-8,2.5,16),glow,0,portalHeight+1,0);
+        add(portal,new T.BoxGeometry(5,portalHeight-12,3),glow,-portalWidth/2,portalHeight/2,7);
+        add(portal,new T.BoxGeometry(5,portalHeight-12,3),glow,portalWidth/2,portalHeight/2,7);
+      }
       const cave=new T.Group();world.add(cave);
-      const tunnel=track.underground,exitStart=tunnel.exitConnectorStart??Math.floor(tunnel.samples.length*.88);
-      const caveHeight=(i,total)=>-52+48*Math.max(0,Math.min(1,(i-exitStart)/Math.max(1,total-1-exitStart)));
+      const rampStart=Math.floor(tunnel.samples.length*.76);
+      const caveHeight=(i,total)=>-52+52*Math.max(0,Math.min(1,(i-rampStart)/Math.max(1,total-1-rampStart)));
       cave.userData.heightAt=(progress)=>caveHeight(Math.max(0,Math.min(tunnel.samples.length-1,progress)),tunnel.samples.length);
       ribbon(tunnel.samples,tunnel.width+22,(i,n)=>caveHeight(i,n),dark,cave);
       ribbon(tunnel.samples,tunnel.width,(i,n)=>caveHeight(i,n)+1,material(track.kind==="snow"?"#405d80":"#35483b"),cave);
@@ -103,7 +124,7 @@
   }
   function resize(){const r=canvas.getBoundingClientRect(),w=Math.max(1,r.width||1000),h=Math.max(1,r.height||650);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   addEventListener("resize",resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);
-  const camPos=new T.Vector3(),camGoal=new T.Vector3(),look=new T.Vector3(),fwd=new T.Vector3();
+  const camPos=new T.Vector3(),camGoal=new T.Vector3(),look=new T.Vector3(),lookGoal=new T.Vector3(),fwd=new T.Vector3();
   function draw3D(){
     if(!activeTrack||!renderer){fallback?.();return;}
     if(built!==activeTrack)build(activeTrack);
@@ -127,8 +148,14 @@
       const level=inCave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(player.tunnelProgress||0):0;
       const cameraLift=inCave?43:76,followDistance=inCave?105:122;
       camGoal.set(player.x-WORLD_WIDTH/2,level+cameraLift,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-followDistance);
-      if(!cameraReady){camPos.copy(camGoal);cameraReady=true;}else camPos.lerp(camGoal,1-Math.pow(.001,dt));camera.position.copy(camPos);
-      look.set(player.x-WORLD_WIDTH/2,level+6,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,inCave?42:48);camera.lookAt(look);
+      lookGoal.set(player.x-WORLD_WIDTH/2,level+6,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,inCave?42:48);
+      if(!cameraReady){camPos.copy(camGoal);look.copy(lookGoal);cameraReady=true;}
+      else {
+        // A slower exponential follow removes the abrupt chase-camera snap.
+        camPos.lerp(camGoal,1-Math.exp(-dt*2.25));
+        look.lerp(lookGoal,1-Math.exp(-dt*3.0));
+      }
+      camera.position.copy(camPos);camera.lookAt(look);
     }
     if(typeof updateFinishPanel==="function")updateFinishPanel();
     renderer.render(scene,camera);
