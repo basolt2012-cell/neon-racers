@@ -208,8 +208,11 @@
         for(let j=0;j<=shellSteps;j++){
           const a=Math.PI*j/shellSteps,side=Math.cos(a)*half,up=Math.sin(a)*roofHeight;
           shellPositions.push(p.x-WORLD_WIDTH/2+nx*side,h+up,p.y-WORLD_HEIGHT/2+ny*side);
-          if(i&&j<shellSteps&&!inCrossing(i)){
-            const sideWallNearRoad=nearOtherRoad[i]&&(j<2||j>=shellSteps-2);
+          if(i&&j<shellSteps){
+            // Preserve the roof and upper arch at every crossing. Only remove
+            // the two lowest side strips where another road is close or a
+            // known over/under crossing occurs.
+            const sideWallNearRoad=(nearOtherRoad[i]||inCrossing(i))&&(j<2||j>=shellSteps-2);
             if(!sideWallNearRoad){
               const q=(i-1)*(shellSteps+1)+j,r=q+shellSteps+1;
               shellIndices.push(q,r,q+1,q+1,r,r+1);
@@ -322,7 +325,9 @@
         const pi=Math.max(0,Math.min(tunnel.length-1,Math.round(Number(player.tunnelProgress)||0)));
         const a=tunnel[Math.max(0,pi-2)],b=tunnel[Math.min(tunnel.length-1,pi+2)];
         let tx=b.x-a.x,ty=b.y-a.y,tl=Math.hypot(tx,ty)||1;tx/=tl;ty/=tl;
-        if(tx*fwd.x+ty*(-fwd.z)<0){tx=-tx;ty=-ty;}
+        // Tunnel samples are stored in driving order. Keep that direction
+        // fixed: flipping it against the car's instantaneous heading can
+        // swap the chase camera to the front during turns or heading jitter.
         const back=47,forward=31;
         camGoal.set(player.x-WORLD_WIDTH/2-tx*back,level+27,player.y-WORLD_HEIGHT/2-ty*back);
         lookGoal.set(player.x-WORLD_WIDTH/2+tx*forward,level+7,player.y-WORLD_HEIGHT/2+ty*forward);
