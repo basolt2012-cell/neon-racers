@@ -9,7 +9,7 @@
   const V=(p,h=0)=>new T.Vector3(p.x-WORLD_WIDTH/2,h,p.y-WORLD_HEIGHT/2);
   const material=(color,roughness=.8,metalness=0,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra});
   const add=(parent,geo,mat,x=0,y=0,z=0)=>{
-    const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+    const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=false;m.receiveShadow=false;parent.add(m);return m;
   };
   try{
     renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
@@ -17,11 +17,11 @@
     renderer.outputColorSpace=T.SRGBColorSpace;
     renderer.toneMapping=T.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.1;
-    renderer.shadowMap.enabled=true;
+    // Avoid a costly shadow pass across the many cave and roadside meshes.\n    renderer.shadowMap.enabled=false;
     scene=new T.Scene();
     camera=new T.PerspectiveCamera(67,1000/650,.1,7000);
     scene.add(new T.HemisphereLight(0xd7edff,0x34402c,2));
-    const sun=new T.DirectionalLight(0xfff0d4,2.2);sun.position.set(-350,650,-280);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+    const sun=new T.DirectionalLight(0xfff0d4,2.2);sun.position.set(-350,650,-280);sun.castShadow=false;scene.add(sun);
     world=new T.Group();scene.add(world);
   }catch(e){console.warn("3D graphics unavailable; falling back to 2D.",e);canvas.hidden=true;return;}
   function ribbon(samples,width,height,mat,parent,closed=false,gaps=[]){
@@ -187,13 +187,22 @@
       // intervening shell. This prevents one branch's side wall/roof from
       // cutting across the neighboring road.
       const nearOtherRoad=new Uint8Array(tunnel.samples.length);
+      // Spatial buckets avoid the previous all-pairs O(n²) scan on long caves.
+      const bucketSize=Math.max(24,tunnel.width*1.18),buckets=new Map();
+      for(let k=0;k<tunnel.samples.length;k++){
+        const p=tunnel.samples[k],bx=Math.floor(p.x/bucketSize),by=Math.floor(p.y/bucketSize),key=bx+","+by;
+        if(!buckets.has(key))buckets.set(key,[]);
+        buckets.get(key).push(k);
+      }
+      const neighborRadius=tunnel.width*1.18,neighborRadiusSq=neighborRadius*neighborRadius;
       for(let i=0;i<tunnel.samples.length;i++){
-        const p=tunnel.samples[i];
-        for(let k=0;k<tunnel.samples.length;k++){
-          if(Math.abs(i-k)<13)continue;
-          const q=tunnel.samples[k];
-          if((p.x-q.x)**2+(p.y-q.y)**2<(tunnel.width*1.18)**2){
-            nearOtherRoad[i]=1;break;
+        const p=tunnel.samples[i],bx=Math.floor(p.x/bucketSize),by=Math.floor(p.y/bucketSize);
+        for(let ox=-1;ox<=1&&!nearOtherRoad[i];ox++)for(let oy=-1;oy<=1&&!nearOtherRoad[i];oy++){
+          const candidates=buckets.get((bx+ox)+","+(by+oy))||[];
+          for(const k of candidates){
+            if(Math.abs(i-k)<13)continue;
+            const q=tunnel.samples[k];
+            if((p.x-q.x)**2+(p.y-q.y)**2<neighborRadiusSq){nearOtherRoad[i]=1;break;}
           }
         }
       }
