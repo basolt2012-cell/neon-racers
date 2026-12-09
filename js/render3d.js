@@ -197,7 +197,9 @@
           }
         }
       }
-      const shellOpen=i=>inCrossing(i)||nearOtherRoad[i]||nearOtherRoad[Math.max(0,i-1)];
+      // Keep the roof continuous. When another road runs close beside this
+      // tunnel, omit only the lower side-wall strips facing that road rather
+      // than deleting complete cross-sections (which created giant gaps).
       const shellPositions=[],shellIndices=[],shellSteps=10,roofHeight=76;
       for(let i=0;i<tunnel.samples.length;i++){
         const p=tunnel.samples[i],before=tunnel.samples[Math.max(0,i-1)],after=tunnel.samples[Math.min(tunnel.samples.length-1,i+1)];
@@ -206,9 +208,12 @@
         for(let j=0;j<=shellSteps;j++){
           const a=Math.PI*j/shellSteps,side=Math.cos(a)*half,up=Math.sin(a)*roofHeight;
           shellPositions.push(p.x-WORLD_WIDTH/2+nx*side,h+up,p.y-WORLD_HEIGHT/2+ny*side);
-          if(i&&j<shellSteps&&!shellOpen(i)){
-            const q=(i-1)*(shellSteps+1)+j,r=q+shellSteps+1;
-            shellIndices.push(q,r,q+1,q+1,r,r+1);
+          if(i&&j<shellSteps&&!inCrossing(i)){
+            const sideWallNearRoad=nearOtherRoad[i]&&(j<2||j>=shellSteps-2);
+            if(!sideWallNearRoad){
+              const q=(i-1)*(shellSteps+1)+j,r=q+shellSteps+1;
+              shellIndices.push(q,r,q+1,q+1,r,r+1);
+            }
           }
         }
       }
