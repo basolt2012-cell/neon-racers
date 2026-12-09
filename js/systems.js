@@ -6,6 +6,13 @@ function setStatus(text) {
   document.getElementById("status").textContent=text;
 }
 
+function createPeerConnection(id) {
+  const options=window.NEON_PEER_SERVER||{};
+  const configured=!!(options.host&&options.host!=="YOUR-SERVICE.onrender.com");
+  const peerOptions=configured?options:{};
+  return id?new Peer(id,peerOptions):new Peer(peerOptions);
+}
+
 async function stopRoomDiscovery() {
   roomDiscoveryRun++;
   if(directoryPeer) {
@@ -52,7 +59,7 @@ function refreshRoomList() {
 
   stopRoomDiscovery();
   const run=roomDiscoveryRun;
-  directoryPeer=new Peer();
+  directoryPeer=createPeerConnection();
 
   directoryPeer.on("open",()=>{
     if(run!==roomDiscoveryRun) return;
@@ -187,7 +194,7 @@ function hostGame() {
 
   const roomCode=String(Math.floor(100000+Math.random()*900000));
   currentRoomCode=roomCode;
-  peer=new Peer(roomCode);
+  peer=createPeerConnection(roomCode);
 
   peer.on("open",id=>{
     myId="host";
@@ -282,7 +289,7 @@ function joinGame(codeOverride) {
   soloMode=false;
   currentRoomCode=code;
   setStatus("Connecting...");
-  peer=new Peer();
+  peer=createPeerConnection();
 
   peer.on("open",()=>{
     myConnection=peer.connect(code,{reliable:true});
