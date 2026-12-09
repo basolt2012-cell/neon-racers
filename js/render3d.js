@@ -31,8 +31,9 @@
       const a=samples[Math.max(0,i-1)],b=samples[Math.min(samples.length-1,i+1)],p=samples[i];
       const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
       const h=typeof height==="function"?height(i,samples.length):height;
-      pos.push(p.x-WORLD_WIDTH/2+nx*width/2,h,p.y-WORLD_HEIGHT/2+ny*width/2);
-      pos.push(p.x-WORLD_WIDTH/2-nx*width/2,h,p.y-WORLD_HEIGHT/2-ny*width/2);
+      const w=typeof width==="function"?width(i,samples.length):width;
+      pos.push(p.x-WORLD_WIDTH/2+nx*w/2,h,p.y-WORLD_HEIGHT/2+ny*w/2);
+      pos.push(p.x-WORLD_WIDTH/2-nx*w/2,h,p.y-WORLD_HEIGHT/2-ny*w/2);
       if(i){const omitted=(gaps||[]).some(g=>i-1>=g.startIndex&&i<=g.endIndex);if(!omitted){const q=(i-1)*2,r=i*2;idx.push(q,r,q+1,q+1,r,r+1);}}
     }
     if(closed){const q=(samples.length-1)*2;const omit=(gaps||[]).some(g=>g.startIndex===0||g.endIndex===samples.length-1);if(!omit)idx.push(q,0,q+1,q+1,0,1);}
@@ -99,8 +100,9 @@
     // Leave a real opening in both road layers so the jump is visible in 3D.
     const roadGaps=track.gaps||[];
     const roadLevel=i=>(track.elevationProfile?.[i]??roadHeight);
-    ribbon(track.samples,width+28,(i)=>roadLevel(i),material(track.border||"#aab9c7"),world,true,roadGaps);
-    ribbon(track.samples,width,(i)=>roadLevel(i)+.9,material(track.road||"#394353"),world,true,roadGaps);
+    const roadWidthAt=i=>(track.roadWidthProfile?.[i]??(track.roadWidth||110))*WORLD_SCALE;
+    ribbon(track.samples,(i)=>roadWidthAt(i)+28,(i)=>roadLevel(i),material(track.border||"#aab9c7"),world,true,roadGaps);
+    ribbon(track.samples,(i)=>roadWidthAt(i),(i)=>roadLevel(i)+.9,material(track.road||"#394353"),world,true,roadGaps);
     const center=track.samples.filter((p,i)=>i%12===0&&!roadGaps.some(g=>i>=g.startIndex-2&&i<=g.endIndex+2));
     tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,roadHeight+2);
     const dark=material("#111a27",.65,.25),metal=material("#b4c3ce",.42,.45);
