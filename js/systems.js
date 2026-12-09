@@ -624,7 +624,9 @@ function isOnRoad(x,y,layer="surface") {
     return !!activeTrack.underground&&distanceToOpenPath(x,y,activeTrack.underground.samples)<=activeTrack.underground.width/2+7;
   }
   if(activeTrack.underground&&activeTrack.underground.entrancePath?.length>1&&distanceToOpenPath(x,y,activeTrack.underground.entrancePath)<=activeTrack.underground.entranceWidth/2+7) return true;
-  if(distanceToSamples(x,y,activeTrack.samples)<=activeTrack.roadWidth/2+7) return true;
+  const roadIndex=nearestTrackIndex(x,y);
+  const localRoadWidth=(activeTrack.roadWidthProfile?.[roadIndex]??activeTrack.roadWidth)*WORLD_SCALE;
+  if(distanceToSamples(x,y,activeTrack.samples)<=localRoadWidth/2+7) return true;
   for(const shortcut of activeTrack.shortcuts||[]) {
     if(shortcut.active===false) continue;
     if(distanceToOpenPath(x,y,shortcut.points)<=shortcut.width/2+7) return true;
@@ -1393,7 +1395,8 @@ function updateCar(car,input) {
       if(ramp.active===false)continue;
       const moveDistance=pointSegmentDistance(ramp.x,ramp.y,oldX,oldY,car.x,car.y);
       const alignment=car.dx*ramp.tx+car.dy*ramp.ty;
-      const halfRoad=(activeTrack.roadWidth||116)*WORLD_SCALE*.48;
+      const rampIndex=nearestTrackIndex(ramp.x,ramp.y);
+      const halfRoad=(activeTrack.roadWidthProfile?.[rampIndex]??activeTrack.roadWidth??116)*WORLD_SCALE*.48;
       const fromRamp=(oldX-ramp.x)*ramp.nx+(oldY-ramp.y)*ramp.ny;
       const toRamp=(car.x-ramp.x)*ramp.nx+(car.y-ramp.y)*ramp.ny;
       const crossedGate=fromRamp*toRamp<=0;
