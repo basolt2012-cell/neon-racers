@@ -851,12 +851,18 @@ function generateTrack(def,index) {
     const segment=Math.floor(i/steps),t=(i%steps)/steps,next=(segment+1)%def.pointElevations.length;
     const a=Number(def.pointElevations[segment])||0,b=Number(def.pointElevations[next])||0;return a+(b-a)*t;
   });
+  const roadWidthProfile=samples.map((_,i)=>{
+    if(!def.isCustom||!Array.isArray(def.pointRoadWidths)||!def.pointRoadWidths.length)return Number(def.roadWidth)||116;
+    const segment=Math.floor(i/steps),t=(i%steps)/steps,next=(segment+1)%def.pointRoadWidths.length;
+    const a=Number(def.pointRoadWidths[segment])||Number(def.roadWidth)||116,b=Number(def.pointRoadWidths[next])||Number(def.roadWidth)||116;return a+(b-a)*t;
+  });
   const track={
     ...def,
     index,
     samples,
     elevation:Number(def.elevation)||0,
     elevationProfile,
+    roadWidthProfile,
     checkpointGates,
     finishGate,
     boostPads,
