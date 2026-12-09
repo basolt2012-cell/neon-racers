@@ -1069,6 +1069,7 @@ function makeCar(id,slot,color,isBot=false) {
     nitroTimer:0,
     nitroCooldown:0,
     nitroWasDown:false,
+    padBoostTimer:0,
 
     boostPadCooldown:0,
     grassPenaltyTimer:0,
