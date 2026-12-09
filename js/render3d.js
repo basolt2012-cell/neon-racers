@@ -98,8 +98,9 @@
     world.userData.trackElevation=roadHeight;
     // Leave a real opening in both road layers so the jump is visible in 3D.
     const roadGaps=track.gaps||[];
-    ribbon(track.samples,width+28,roadHeight,material(track.border||"#aab9c7"),world,true,roadGaps);
-    ribbon(track.samples,width,roadHeight+.9,material(track.road||"#394353"),world,true,roadGaps);
+    const roadLevel=i=>(track.elevationProfile?.[i]??roadHeight);
+    ribbon(track.samples,width+28,(i)=>roadLevel(i),material(track.border||"#aab9c7"),world,true,roadGaps);
+    ribbon(track.samples,width,(i)=>roadLevel(i)+.9,material(track.road||"#394353"),world,true,roadGaps);
     const center=track.samples.filter((p,i)=>i%12===0&&!roadGaps.some(g=>i>=g.startIndex-2&&i<=g.endIndex+2));
     tube(center,1.2,material(track.accent||"#00eaff",.4,.2,{emissive:track.accent||"#00eaff",emissiveIntensity:.5}),world,roadHeight+2);
     const dark=material("#111a27",.65,.25),metal=material("#b4c3ce",.42,.45);
@@ -218,7 +219,9 @@
         caveProgress=nearest;
       }
       const caveY=cave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(caveProgress||0):0;
-      m.position.set(c.x-WORLD_WIDTH/2,(cave?caveY:(Number(activeTrack.elevation)||0))+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
+      const surfaceIndex=cave?0:nearestTrackIndex(c.x,c.y);
+      const surfaceLevel=activeTrack.elevationProfile?.[surfaceIndex]??(Number(activeTrack.elevation)||0);
+      m.position.set(c.x-WORLD_WIDTH/2,(cave?caveY:surfaceLevel)+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
       m.rotation.y=-c.a;m.userData.flames.forEach(f=>f.visible=c.nitroTimer>0);
       m.visible=id===myId||((c.layer==="underground")===inCave);
     }
@@ -226,7 +229,8 @@
     for(const item of coins){item.mesh.visible=!inCave&&item.src.active;item.mesh.rotation.y+=dt*1.8;}
     if(player){
       fwd.set(Math.sin(player.a),0,-Math.cos(player.a)).normalize();
-      const level=inCave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(player.tunnelProgress||0):0;
+      const playerIndex=inCave?0:nearestTrackIndex(player.x,player.y);
+      const level=inCave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(player.tunnelProgress||0):(activeTrack.elevationProfile?.[playerIndex]??(Number(activeTrack.elevation)||0));
       const cameraLift=inCave?43:76,followDistance=inCave?105:122;
       camGoal.set(player.x-WORLD_WIDTH/2,level+cameraLift,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-followDistance);
       lookGoal.set(player.x-WORLD_WIDTH/2,level+6,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,inCave?42:48);
