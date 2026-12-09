@@ -80,13 +80,13 @@ function drawEditorPreview() {
   c.fillStyle=theme.grass;c.fillRect(0,0,canvas.width,canvas.height);
   c.save();c.scale(canvas.width/1000,canvas.height/650);
   if(editorPoints.length>1) {
-    c.beginPath();c.moveTo(editorPoints[0][0],editorPoints[0][1]);
-    editorPoints.slice(1).forEach(p=>c.lineTo(p[0],p[1]));
-    if(editorPoints.length>=3)c.closePath();
     c.lineCap="round";c.lineJoin="round";
-    c.strokeStyle="#111923";c.lineWidth=width+15;c.stroke();
-    c.strokeStyle=theme.border;c.lineWidth=width+6;c.stroke();
-    c.strokeStyle=theme.road;c.lineWidth=width;c.stroke();
+    for(let i=0;i<editorPoints.length;i++){
+      const a=editorPoints[i],b=editorPoints[(i+1)%editorPoints.length];if(!b)continue;
+      const w=((editorPointWidths[i]||width)+(editorPointWidths[(i+1)%editorPoints.length]||width))/2;
+      c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.strokeStyle="#111923";c.lineWidth=w+15;c.stroke();
+      c.strokeStyle=theme.border;c.lineWidth=w+6;c.stroke();c.strokeStyle=theme.road;c.lineWidth=w;c.stroke();
+    }
     c.strokeStyle=theme.accent;c.lineWidth=2;c.setLineDash([12,12]);c.stroke();c.setLineDash([]);
   }
   editorObjects.filter(o=>!["checkpoint","gap"].includes(o.type)).forEach(o=>drawEditorObject(c,o));
@@ -195,6 +195,7 @@ function eraseEditorAt(point) {
   else if(best.kind==="wall")editorWallSections.splice(best.index,1);
   else {
     editorPoints.splice(best.index,1);
+    editorPointElevations.splice(best.index,1);editorPointWidths.splice(best.index,1);
     editorWallSections=editorWallSections.filter(w=>w.segment!==best.index).map(w=>({...w,segment:w.segment>best.index?w.segment-1:w.segment}));
   }
   document.getElementById("editorHelp").textContent="Deleted "+(best.kind==="object"?"item":best.kind==="wall"?"road wall section":"road point")+".";
