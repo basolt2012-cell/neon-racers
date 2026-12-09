@@ -708,23 +708,15 @@ function generateTrack(def,index) {
   }
 
   const customCheckpointObjects=def.isCustom?(def.editorObjects||[]).filter(o=>o.type==="checkpoint"):[];
-  const requestedCheckpointCount=Math.max(1,Math.min(12,Number(def.checkpointCount)||6));
   const manualCheckpointIndices=customCheckpointObjects.map(o=>{
     const x=o.x*WORLD_SCALE,y=o.y*WORLD_SCALE;
     let best=0,bestDistance=Infinity;
     for(let i=0;i<samples.length;i++){const d=(samples[i].x-x)**2+(samples[i].y-y)**2;if(d<bestDistance){bestDistance=d;best=i;}}
     return best;
   });
-  // Built-in tracks retain their original, evenly distributed checkpoint layout.
-  // Custom tracks use placed gates plus evenly spaced automatic gates to meet the requested count.
+  // Custom tracks get exactly the checkpoint gates the creator placed.
+  // Built-in tracks keep their authored checkpoint layout.
   const checkpointIndices=def.isCustom?manualCheckpointIndices.slice():CHECKPOINT_FRACTIONS.map(f=>Math.floor(samples.length*f));
-  if(def.isCustom){
-    for(let i=1;checkpointIndices.length<requestedCheckpointCount&&i<=requestedCheckpointCount*4;i++){
-      const candidate=Math.floor(samples.length*i/(requestedCheckpointCount+1));
-      if(!checkpointIndices.some(index=>Math.abs(index-candidate)<8))checkpointIndices.push(candidate);
-    }
-  }
-  if(!checkpointIndices.length)checkpointIndices.push(Math.floor(samples.length*0.5));
   checkpointIndices.sort((a,b)=>a-b);
   const checkpointGates=checkpointIndices.map((index,i)=>createGate(samples,index,"CP"+(i+1)));
 
@@ -758,8 +750,9 @@ function generateTrack(def,index) {
     const x=object.x*WORLD_SCALE,y=object.y*WORLD_SCALE;
     let center=0,bestDistance=Infinity;
     for(let i=0;i<samples.length;i++){const d=(samples[i].x-x)**2+(samples[i].y-y)**2;if(d<bestDistance){bestDistance=d;center=i;}}
-    const half=Math.max(2,Math.min(6,Math.round((object.size||120)/55)));
-    const startIndex=Math.max(0,center-half),endIndex=Math.min(samples.length-1,center+half),rampIndex=Math.max(0,startIndex-3);
+    const storedSize=Number(object.size)||6;
+    const half=Math.max(2,Math.min(12,Math.round(storedSize>20?storedSize/55:storedSize)));
+    const startIndex=Math.max(0,center-half),endIndex=Math.min(samples.length-1,center+half),rampIndex=Math.max(0,startIndex-4);
     ramps.push({...createGate(samples,rampIndex,"JUMP"),id:"editor-gap-"+gaps.length,active:true});
     gaps.push({id:"editor-gap-"+gaps.length,startIndex,endIndex,rampIndex,centerIndex:center});
   }
