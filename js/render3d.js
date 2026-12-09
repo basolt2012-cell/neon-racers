@@ -153,25 +153,30 @@
       const rampStart=Math.floor(tunnel.samples.length*.76);
       const baseHeight=(i,total)=>-52+52*Math.max(0,Math.min(1,(i-rampStart)/Math.max(1,total-1-rampStart)));
       // Separate the over/under crossings vertically so the road never visually merges.
-      const crossingLift=(i)=>{
-        let lift=0;
-        for(const crossing of tunnel.crossings||[]){
-          const bump=(range,amount)=>{
-            if(!range||i<range[0]||i>range[1])return 0;
+      // Precompute crossing offsets once. The cave mesh builders reuse these
+      // values many times, so avoid scanning every crossing for every vertex.
+      const crossingOffsets=new Float32Array(tunnel.samples.length);
+      for(const crossing of tunnel.crossings||[]){
+        const apply=(range,amount)=>{
+          if(!range)return;
+          const start=Math.max(0,range[0]),end=Math.min(tunnel.samples.length-1,range[1]);
+          for(let i=start;i<=end;i++){
             const t=(i-range[0])/Math.max(1,range[1]-range[0]);
-            return amount*Math.sin(Math.PI*t);
-          };
-          lift+=bump(crossing.upperRange,25);
-          lift-=bump(crossing.lowerRange,5);
-        }
-        return lift;
-      };
-      const caveHeight=(i,total)=>baseHeight(i,total)+crossingLift(i);
+            crossingOffsets[i]+=amount*Math.sin(Math.PI*t);
+          }
+        };
+        apply(crossing.upperRange,25);
+        apply(crossing.lowerRange,-5);
+      }
+      const caveHeight=(i,total)=>baseHeight(i,total)+(crossingOffsets[Math.max(0,Math.min(crossingOffsets.length-1,i))]||0);
       cave.userData.heightAt=(progress)=>caveHeight(Math.max(0,Math.min(tunnel.samples.length-1,progress)),tunnel.samples.length);
       ribbon(tunnel.samples,tunnel.width+22,(i,n)=>caveHeight(i,n)-.4,dark,cave);
       ribbon(tunnel.samples,tunnel.width,(i,n)=>caveHeight(i,n)+.8,material(track.kind==="snow"?"#405d80":"#35483b"),cave);
       // A continuous luminous centre guide makes the route readable through bends and crossings.
-      const guidePoints=tunnel.samples.filter((p,i)=>i%3===0).map((p)=>V(p,caveHeight(tunnel.samples.indexOf(p),tunnel.samples.length)+2.2));
+      const guidePoints=[];
+      for(let i=0;i<tunnel.samples.length;i+=3){
+        guidePoints.push(V(tunnel.samples[i],caveHeight(i,tunnel.samples.length)+2.2));
+      }
       if(guidePoints.length>1)add(cave,new T.TubeGeometry(new T.CatmullRomCurve3(guidePoints),guidePoints.length*2,1.15,5,false),material("#b8f5ff",.25,.1,{emissive:"#56dfff",emissiveIntensity:1.3}));
       for(const rail of tunnel.rails||[])tube(rail.points,2,metal,cave,(i,n)=>caveHeight(i,n)+9);
       for(const rock of tunnel.rocks||[]){
@@ -180,9 +185,14 @@
       }
       // Lightweight cave shell. Open the shell around over/under crossings so
       // one tunnel's walls cannot block the other tunnel's driving surface.
-      const inCrossing=i=>(tunnel.crossings||[]).some(c=>
-        (c.lowerRange&&i>=c.lowerRange[0]-1&&i<=c.lowerRange[1]+1)||
-        (c.upperRange&&i>=c.upperRange[0]-1&&i<=c.upperRange[1]+1));
+      const crossingMask=new Uint8Array(tunnel.samples.length);
+      for(const crossing of tunnel.crossings||[]){
+        for(const range of [crossing.lowerRange,crossing.upperRange])if(range){
+          const start=Math.max(0,range[0]-1),end=Math.min(tunnel.samples.length-1,range[1]+1);
+          for(let i=start;i<=end;i++)crossingMask[i]=1;
+        }
+      }
+      const inCrossing=i=>!!crossingMask[i];
       // Where two non-adjacent tunnel sections run close together, omit the
       // intervening shell. This prevents one branch's side wall/roof from
       // cutting across the neighboring road.
