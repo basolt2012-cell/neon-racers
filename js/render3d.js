@@ -183,6 +183,21 @@
       const inCrossing=i=>(tunnel.crossings||[]).some(c=>
         (c.lowerRange&&i>=c.lowerRange[0]-1&&i<=c.lowerRange[1]+1)||
         (c.upperRange&&i>=c.upperRange[0]-1&&i<=c.upperRange[1]+1));
+      // Where two non-adjacent tunnel sections run close together, omit the
+      // intervening shell. This prevents one branch's side wall/roof from
+      // cutting across the neighboring road.
+      const nearOtherRoad=new Uint8Array(tunnel.samples.length);
+      for(let i=0;i<tunnel.samples.length;i++){
+        const p=tunnel.samples[i];
+        for(let k=0;k<tunnel.samples.length;k++){
+          if(Math.abs(i-k)<13)continue;
+          const q=tunnel.samples[k];
+          if((p.x-q.x)**2+(p.y-q.y)**2<(tunnel.width*1.18)**2){
+            nearOtherRoad[i]=1;break;
+          }
+        }
+      }
+      const shellOpen=i=>inCrossing(i)||nearOtherRoad[i]||nearOtherRoad[Math.max(0,i-1)];
       const shellPositions=[],shellIndices=[],shellSteps=10,roofHeight=76;
       for(let i=0;i<tunnel.samples.length;i++){
         const p=tunnel.samples[i],before=tunnel.samples[Math.max(0,i-1)],after=tunnel.samples[Math.min(tunnel.samples.length-1,i+1)];
@@ -191,7 +206,7 @@
         for(let j=0;j<=shellSteps;j++){
           const a=Math.PI*j/shellSteps,side=Math.cos(a)*half,up=Math.sin(a)*roofHeight;
           shellPositions.push(p.x-WORLD_WIDTH/2+nx*side,h+up,p.y-WORLD_HEIGHT/2+ny*side);
-          if(i&&j<shellSteps&&!inCrossing(i)&&!inCrossing(i-1)){
+          if(i&&j<shellSteps&&!shellOpen(i)){
             const q=(i-1)*(shellSteps+1)+j,r=q+shellSteps+1;
             shellIndices.push(q,r,q+1,q+1,r,r+1);
           }
@@ -295,9 +310,22 @@
       fwd.set(Math.sin(player.a),0,-Math.cos(player.a)).normalize();
       const playerIndex=inCave?0:nearestTrackIndex(player.x,player.y);
       const level=inCave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(player.tunnelProgress||0):(activeTrack.elevationProfile?.[playerIndex]??(Number(activeTrack.elevation)||0));
-      const cameraLift=inCave?43:76,followDistance=inCave?105:122;
-      camGoal.set(player.x-WORLD_WIDTH/2,level+cameraLift,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-followDistance);
-      lookGoal.set(player.x-WORLD_WIDTH/2,level+6,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,inCave?42:48);
+      if(inCave){
+        // Follow the tunnel's local direction rather than the car's smoothed
+        // heading, which can point the chase camera through a nearby wall.
+        const tunnel=activeTrack.underground.samples;
+        const pi=Math.max(0,Math.min(tunnel.length-1,Math.round(Number(player.tunnelProgress)||0)));
+        const a=tunnel[Math.max(0,pi-2)],b=tunnel[Math.min(tunnel.length-1,pi+2)];
+        let tx=b.x-a.x,ty=b.y-a.y,tl=Math.hypot(tx,ty)||1;tx/=tl;ty/=tl;
+        if(tx*fwd.x+ty*(-fwd.z)<0){tx=-tx;ty=-ty;}
+        const back=47,forward=31;
+        camGoal.set(player.x-WORLD_WIDTH/2-tx*back,level+27,player.y-WORLD_HEIGHT/2-ty*back);
+        lookGoal.set(player.x-WORLD_WIDTH/2+tx*forward,level+7,player.y-WORLD_HEIGHT/2+ty*forward);
+      }else{
+        const cameraLift=76,followDistance=122;
+        camGoal.set(player.x-WORLD_WIDTH/2,level+cameraLift,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-followDistance);
+        lookGoal.set(player.x-WORLD_WIDTH/2,level+6,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,48);
+      }
       if(!cameraReady){camPos.copy(camGoal);look.copy(lookGoal);cameraReady=true;}
       else {
         // A slower exponential follow removes the abrupt chase-camera snap.
