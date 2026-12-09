@@ -1397,11 +1397,15 @@ function updateCar(car,input) {
       const alignment=car.dx*ramp.tx+car.dy*ramp.ty;
       const rampIndex=nearestTrackIndex(ramp.x,ramp.y);
       const halfRoad=(activeTrack.roadWidthProfile?.[rampIndex]??activeTrack.roadWidth??116)*WORLD_SCALE*.48;
-      const fromRamp=(oldX-ramp.x)*ramp.nx+(oldY-ramp.y)*ramp.ny;
-      const toRamp=(car.x-ramp.x)*ramp.nx+(car.y-ramp.y)*ramp.ny;
-      const crossedGate=fromRamp*toRamp<=0;
-      const lateral=Math.abs((car.x-ramp.x)*ramp.nx+(car.y-ramp.y)*ramp.ny);
-      if(moveDistance<Math.max(48,halfRoad*.72)&&alignment>-0.15&&(crossedGate||moveDistance<20)&&lateral<halfRoad) {
+      const fromRamp=(oldX-ramp.x)*ramp.tx+(oldY-ramp.y)*ramp.ty;
+      const toRamp=(car.x-ramp.x)*ramp.tx+(car.y-ramp.y)*ramp.ty;
+      const crossedGate=fromRamp<=0&&toRamp>=0;
+      const crossingT=Math.abs(toRamp-fromRamp)>0.0001?Math.max(0,Math.min(1,-fromRamp/(toRamp-fromRamp))):1;
+      const crossingX=oldX+(car.x-oldX)*crossingT;
+      const crossingY=oldY+(car.y-oldY)*crossingT;
+      const lateral=Math.abs((crossingX-ramp.x)*ramp.nx+(crossingY-ramp.y)*ramp.ny);
+      const nearGate=moveDistance<Math.max(48,halfRoad*.72)&&Math.abs(toRamp)<Math.max(18,car.v*1.5);
+      if((crossedGate||nearGate)&&alignment>-0.15&&lateral<halfRoad+12) {
         car.airTimer=60;
         car.airHeight=0;
         car.launchHeight=Math.max(12,Math.min(120,Number(ramp.height)||38));
