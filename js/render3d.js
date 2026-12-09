@@ -178,6 +178,79 @@
         const near=tunnel.samples.reduce((best,p,i)=>{const d=(p.x-rock.x)**2+(p.y-rock.y)**2;return d<best.d?{d,i}:{d:best.d,i:best.i};},{d:Infinity,i:0});
         add(cave,new T.DodecahedronGeometry(rock.size||12),material(track.kind==="snow"?"#708eae":"#4b5547"),rock.x-WORLD_WIDTH/2,caveHeight(near.i,tunnel.samples.length)-4,rock.y-WORLD_HEIGHT/2);
       }
+      // Enclose the underground route in a continuous rocky tunnel.
+      // The arched shell follows every bend, with raised side walls and a ceiling.
+      const shellPositions=[],shellIndices=[];
+      const shellSteps=18,roofHeight=76;
+      for(let i=0;i<tunnel.samples.length;i++){
+        const p=tunnel.samples[i],before=tunnel.samples[Math.max(0,i-1)],after=tunnel.samples[Math.min(tunnel.samples.length-1,i+1)];
+        const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+        const h=caveHeight(i,tunnel.samples.length),half=tunnel.width*.59;
+        for(let j=0;j<=shellSteps;j++){
+          const a=Math.PI*j/shellSteps;
+          const side=Math.cos(a)*half,up=Math.sin(a)*roofHeight;
+          shellPositions.push(p.x-WORLD_WIDTH/2+nx*side,h+up,p.y-WORLD_HEIGHT/2+ny*side);
+          if(i&&j<shellSteps){
+            const q=(i-1)*(shellSteps+1)+j,r=q+shellSteps+1;
+            shellIndices.push(q,r,q+1,q+1,r,r+1);
+          }
+        }
+      }
+      const shellGeo=new T.BufferGeometry();
+      shellGeo.setAttribute("position",new T.Float32BufferAttribute(shellPositions,3));
+      shellGeo.setIndex(shellIndices);shellGeo.computeVertexNormals();
+      const caveStone=material("#303b43",.96,0,{side:T.DoubleSide});
+      add(cave,shellGeo,caveStone);
+      // Jagged rock shoulders, stalactites and stalagmites make the passage feel enclosed.
+      const caveRock=material("#465057",.98,0),deepRock=material("#222d35",1,0);
+      for(let i=5;i<tunnel.samples.length-5;i+=7){
+        const p=tunnel.samples[i],before=tunnel.samples[i-1],after=tunnel.samples[i+1];
+        const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+        const h=caveHeight(i,tunnel.samples.length),side=tunnel.width*.48;
+        for(const sign of [-1,1]){
+          const x=p.x-WORLD_WIDTH/2+nx*side*sign,z=p.y-WORLD_HEIGHT/2+ny*side*sign;
+          const seed=Math.abs(Math.sin(i*12.73+sign*5.1));
+          const size=8+seed*13;
+          const shoulder=add(cave,new T.DodecahedronGeometry(size,0),seed>.55?deepRock:caveRock,x,h+size*.22,z);
+          shoulder.scale.set(1.05,1.35,.9);
+          if(i%14===5){
+            const spike=add(cave,new T.ConeGeometry(4+seed*4,20+seed*17,5),caveRock,x+nx*sign*4,h+roofHeight*.76,z+ny*sign*4);
+            spike.rotation.z=Math.PI;
+          }
+        }
+        if(i%21===5){
+          const sign= Math.sin(i*8.7)>0?1:-1;
+          const x=p.x-WORLD_WIDTH/2+nx*sign*(5+Math.abs(Math.sin(i))*9);
+          const z=p.y-WORLD_HEIGHT/2+ny*sign*(5+Math.abs(Math.sin(i))*9);
+          add(cave,new T.ConeGeometry(5,15+Math.abs(Math.cos(i*2))*15,5),caveRock,x,h+4,z);
+        }
+      }
+      // Glowing mineral clusters are embedded along both walls and the roof.
+      const gemMats=[
+        material("#36e8ff",.22,.42,{emissive:"#13bfe8",emissiveIntensity:2.1}),
+        material("#b76bff",.2,.35,{emissive:"#852cff",emissiveIntensity:1.8}),
+        material("#67ffcf",.2,.3,{emissive:"#20d99a",emissiveIntensity:1.7})
+      ];
+      for(let i=11;i<tunnel.samples.length-8;i+=19){
+        const p=tunnel.samples[i],before=tunnel.samples[i-1],after=tunnel.samples[i+1],dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+        const h=caveHeight(i,tunnel.samples.length),side=tunnel.width*.52,seed=Math.abs(Math.sin(i*4.91));
+        for(const sign of [-1,1]){
+          const x=p.x-WORLD_WIDTH/2+nx*side*sign,z=p.y-WORLD_HEIGHT/2+ny*side*sign;
+          const gem=add(cave,new T.OctahedronGeometry(4+seed*3,0),gemMats[Math.floor(seed*gemMats.length)],x,h+18+seed*24,z);
+          gem.rotation.set(seed*1.7,seed*4,sign*.3);
+          const light=new T.PointLight(seed>.66?0xb76bff:0x36dfff,1.6,62,2);
+          light.position.set(x,h+22+seed*22,z);cave.add(light);
+        }
+        if(i%38===11){
+          const x=p.x-WORLD_WIDTH/2+nx*10,z=p.y-WORLD_HEIGHT/2+ny*10;
+          const gem=add(cave,new T.OctahedronGeometry(7,0),gemMats[1],x,h+roofHeight-10,z);
+          gem.rotation.set(.5,seed*3,.8);
+        }
+      }
+      // Dim ambient cave light plus pools of colored mineral light.
+      cave.add(new T.HemisphereLight(0x9bdfff,0x111820,.8));
+      const caveGlow=new T.PointLight(0x4abfff,1.25,260,2);
+      caveGlow.position.set(0,12,0);cave.add(caveGlow);
       cave.visible=false;world.userData.cave=cave;
     }else world.userData.cave=null;
   }
