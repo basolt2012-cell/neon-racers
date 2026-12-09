@@ -51,14 +51,12 @@ function openMapEditor() {
     document.getElementById("editorTheme").value=saved.kind;
     document.getElementById("editorRoadWidth").value=saved.roadWidth;
     document.getElementById("editorElevation").value=saved.elevation||0;
-    document.getElementById("editorCheckpointCount").value=saved.checkpointCount||6;
     editorSavedIndex=trackDefinitions.indexOf(saved);
   } else {
     editorPoints=[];
     editorObjects=[];
     editorWallSections=[];
     document.getElementById("editorElevation").value=0;
-    document.getElementById("editorCheckpointCount").value=6;
     editorSavedIndex=-1;
   }
   drawEditorPreview();
@@ -83,7 +81,7 @@ function drawEditorPreview() {
     c.strokeStyle=theme.accent;c.lineWidth=2;c.setLineDash([12,12]);c.stroke();c.setLineDash([]);
   }
   editorObjects.filter(o=>!["checkpoint","gap"].includes(o.type)).forEach(o=>drawEditorObject(c,o));
-  editorObjects.filter(o=>o.type==="gap").forEach(o=>{c.save();c.strokeStyle="#ff6b4a";c.lineWidth=22;c.setLineDash([12,8]);c.beginPath();c.moveTo(o.x-52,o.y);c.lineTo(o.x+52,o.y);c.stroke();c.setLineDash([]);c.fillStyle="#fff";c.font="bold 13px Arial";c.textAlign="center";c.fillText("JUMP GAP",o.x,o.y-17);c.restore();});
+  editorObjects.filter(o=>o.type==="gap").forEach(o=>{const half=Math.max(2,Math.min(12,Math.round(Number(o.size)>20?Number(o.size)/55:Number(o.size)||6)));const span=28+half*9;c.save();c.strokeStyle="#ff6b4a";c.lineWidth=22;c.setLineDash([12,8]);c.beginPath();c.moveTo(o.x-span,o.y);c.lineTo(o.x+span,o.y);c.stroke();c.setLineDash([]);c.fillStyle="#fff";c.font="bold 13px Arial";c.textAlign="center";c.fillText("JUMP GAP · "+half,o.x,o.y-17);c.restore();});
   editorObjects.filter(o=>o.type==="checkpoint").forEach((o,i)=>{c.save();c.strokeStyle="#00eaff";c.lineWidth=5;c.beginPath();c.arc(o.x,o.y,15,0,Math.PI*2);c.stroke();c.fillStyle="#fff";c.font="bold 12px Arial";c.textAlign="center";c.fillText("CP"+(i+1),o.x,o.y+4);c.restore();});
   drawEditorWallSections(c);
   if(editorTool==="roadWall"&&editorPoints.length>1){c.save();c.fillStyle="rgba(0,234,255,.16)";for(const w of editorWallSections){const p=editorPoints[w.segment],q=editorPoints[(w.segment+1)%editorPoints.length];if(p&&q){c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.lineWidth=Number(document.getElementById("editorRoadWidth").value)+20;c.strokeStyle="#00eaff";c.stroke();}}c.restore();}
@@ -191,7 +189,7 @@ function addEditorPoint(event) {
   if(tool==="road") {if(editorPoints.length<40)editorPoints.push(point);}
   else if(tool==="roadWall") toggleEditorWall(point);
   else if(tool==="erase") eraseEditorAt(point);
-  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:tool==="boostPad"?42:22,angle:0});
+  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="gap"?Number(document.getElementById("editorGapSize").value):tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:tool==="boostPad"?42:22,angle:0});
   drawEditorPreview();
 }
 function undoEditorPoint(){
@@ -208,7 +206,7 @@ function loadEditorExample(){
 function makeCustomTrackDefinition() {
   const name=document.getElementById("editorName").value.trim().slice(0,24)||"My Custom Track";
   const kind=document.getElementById("editorTheme").value;
-  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),elevation:Number(document.getElementById("editorElevation").value),checkpointCount:Math.max(1,Math.min(12,Number(document.getElementById("editorCheckpointCount").value)||6)),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),editorObjects:editorObjects.map(o=>({...o})),editorWallSections:editorWallSections.map(w=>({...w})),isCustom:true};
+  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),elevation:Number(document.getElementById("editorElevation").value),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),editorObjects:editorObjects.map(o=>({...o})),editorWallSections:editorWallSections.map(w=>({...w})),isCustom:true};
 }
 function installRemoteTrack(index,definition) {
   if(!Number.isInteger(index)||index<9||!definition||!Array.isArray(definition.points)||definition.points.length<6)return;
@@ -246,7 +244,7 @@ selectEditorTool("road");
 document.getElementById("editorTheme").addEventListener("change",drawEditorPreview);
 document.getElementById("editorRoadWidth").addEventListener("input",drawEditorPreview);
 document.getElementById("editorElevation").addEventListener("input",drawEditorPreview);
-document.getElementById("editorCheckpointCount").addEventListener("input",drawEditorPreview);
+document.getElementById("editorGapSize").addEventListener("input",()=>{document.getElementById("editorGapSizeValue").textContent=document.getElementById("editorGapSize").value;drawEditorPreview();});
 
 function populateTrackOptions() {
   const select=document.getElementById("trackSelect");
