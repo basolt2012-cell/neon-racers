@@ -1104,33 +1104,22 @@ function checkPickups(car) {
     }
   }
 
-  if(car.boostPadCooldown>0) {
-    car.boostPadCooldown--;
-    return;
-  }
-
-  for(const pad of activeTrack.boostPads) {
-    const d=Math.hypot(
-      car.x-pad.x,
-      car.y-pad.y
-    );
-
-    if(d<24) {
+  // Each car tracks each pad independently. This is deliberately separate
+  // from nitroCooldown, so manual nitro can be recharging without disabling pads.
+  car.boostPadCooldowns=car.boostPadCooldowns||[];
+  for(let i=0;i<activeTrack.boostPads.length;i++) {
+    const pad=activeTrack.boostPads[i];
+    if(car.boostPadCooldowns[i]>0) {
+      car.boostPadCooldowns[i]--;
+      continue;
+    }
+    const d=Math.hypot(car.x-pad.x,car.y-pad.y);
+    if(d<Math.max(30,(Number(pad.width)||0)*.5)) {
       const power=Math.max(1,Math.min(10,Number(pad.power)||3));
-      car.v=Math.min(NORMAL_TOP_SPEED+power*.8,car.v+power*.35);
-      // Pad boost is independent from player nitro and its cooldown.
-      car.padBoostTimer=Math.max(car.padBoostTimer||0,Math.round(20+power*10));
-
-      car.boostPadCooldown=100;
-
-      addBurst(
-        car.x,
-        car.y,
-        activeTrack.accent,
-        12
-      );
-
-      break;
+      car.v=Math.min(NORMAL_TOP_SPEED+power,car.v+power*.7);
+      car.padBoostTimer=Math.max(car.padBoostTimer||0,Math.round(35+power*12));
+      car.boostPadCooldowns[i]=100;
+      addBurst(car.x,car.y,activeTrack.accent,16);
     }
   }
 }
@@ -1246,15 +1235,15 @@ function updateCar(car,input) {
   }
 
   // Gradual nitro push towards target speed.
-  if((car.nitroTimer>0||car.padBoostTimer>0)&&car.v>=0) {
+  if(car.nitroTimer>0&&car.v>=0) {
     const speedGap=NITRO_TARGET_SPEED-car.v;
-
-    if(speedGap>0) {
-      car.v+=Math.min(
-        NITRO_MAX_PUSH,
-        speedGap*NITRO_RESPONSE
-      );
-    }
+    if(speedGap>0) car.v+=Math.min(NITRO_MAX_PUSH,speedGap*NITRO_RESPONSE);
+  }
+  // Booster pads have their own stronger acceleration curve, unaffected by
+  // the manual nitro timer or cooldown.
+  if(car.padBoostTimer>0&&car.v>=0) {
+    const padSpeedGap=(NORMAL_TOP_SPEED+2.5)-car.v;
+    if(padSpeedGap>0) car.v+=Math.min(.11,padSpeedGap*.055);
   }
 
   // Holding the accelerator on grass gradually bleeds speed.
@@ -1448,8 +1437,9 @@ function updateCar(car,input) {
       updateUndergroundRaceGates(car,oldX,oldY,car.x,car.y);
     } else {
       updateRaceGates(car,oldX,oldY,car.x,car.y);
-      checkPickups(car);
     }
+    // Pickups and boost pads are checked on both surface and cave sections.
+    checkPickups(car);
   }
 
   // Drift score and smoke.
