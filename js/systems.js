@@ -1114,10 +1114,10 @@ function checkPickups(car) {
     );
 
     if(d<24) {
-      car.nitroTimer=Math.max(
-        car.nitroTimer,
-        45
-      );
+      const source=(activeTrack.editorObjects||[]).find(o=>o.type==="boostPad"&&Math.hypot(o.x*WORLD_SCALE-pad.x,o.y*WORLD_SCALE-pad.y)<18);
+      const power=Math.max(1,Math.min(10,Number(source?.power)||3));
+      car.v=Math.min(NORMAL_TOP_SPEED+power*.8,car.v+power*.35);
+      car.nitroTimer=Math.max(car.nitroTimer,Math.round(20+power*10));
 
       car.boostPadCooldown=100;
 
@@ -1164,7 +1164,7 @@ function updateCar(car,input) {
   if(car.enemyCooldown>0) car.enemyCooldown--;
   if(car.airTimer>0) {
     car.airTimer--;
-    car.airHeight=Math.sin((1-car.airTimer/60)*Math.PI)*38;
+    car.airHeight=Math.sin((1-car.airTimer/60)*Math.PI)*(Number(car.launchHeight)||38);
   } else {
     car.airHeight=0;
   }
@@ -1394,9 +1394,15 @@ function updateCar(car,input) {
       if(ramp.active===false)continue;
       const moveDistance=pointSegmentDistance(ramp.x,ramp.y,oldX,oldY,car.x,car.y);
       const alignment=car.dx*ramp.tx+car.dy*ramp.ty;
-      if(moveDistance<31&&alignment>0.12) {
+      const halfRoad=(activeTrack.roadWidth||116)*WORLD_SCALE*.48;
+      const fromRamp=(oldX-ramp.x)*ramp.nx+(oldY-ramp.y)*ramp.ny;
+      const toRamp=(car.x-ramp.x)*ramp.nx+(car.y-ramp.y)*ramp.ny;
+      const crossedGate=fromRamp*toRamp<=0;
+      const lateral=Math.abs((car.x-ramp.x)*ramp.nx+(car.y-ramp.y)*ramp.ny);
+      if(moveDistance<Math.max(48,halfRoad*.72)&&alignment>-0.15&&(crossedGate||moveDistance<20)&&lateral<halfRoad) {
         car.airTimer=60;
         car.airHeight=0;
+        car.launchHeight=Math.max(12,Math.min(120,Number(ramp.height)||38));
         car.rampCooldown=150;
         car.v=Math.min(NORMAL_TOP_SPEED+1.5,car.v+1.0);
         addBurst(car.x,car.y,activeTrack.accent,14);
