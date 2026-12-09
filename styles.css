@@ -33,6 +33,10 @@ h2 { color:#00eaff; }
 .editorControls label { color:#b9c9dc; font-size:13px; }
 .editorControls input,.editorControls select { width:auto; max-width:100%; }
 #editorHelp { color:#b9c9dc; font-size:13px; }
+.editorEditGroup { padding:8px 10px; margin:5px; border:1px solid #31516c; border-radius:8px; background:#0b1524; }
+.editorEditGroup[hidden] { display:none !important; }
+.editorEditGroup strong { display:block; color:#00eaff; font-size:12px; margin-bottom:5px; }
+.editorEditGroup label { display:inline-flex; flex-direction:column; gap:4px; margin:4px 8px; color:#b9c9dc; font-size:12px; }
 .lobby { max-width:620px; margin:16px auto; padding:16px; text-align:left; background:#101b2c; border:1px solid #25465e; border-radius:12px; }
 .lobby h3 { color:#00eaff; text-align:center; margin-top:0; }
 .lobbySection { padding:10px 0; border-top:1px solid #25465e; }
