@@ -731,7 +731,7 @@ function generateTrack(def,index) {
       const x=o.x*WORLD_SCALE,y=o.y*WORLD_SCALE;
       let best=0,bestDistance=Infinity;
       for(let i=0;i<samples.length;i++){const d=Math.hypot(samples[i].x-x,samples[i].y-y);if(d<bestDistance){bestDistance=d;best=i;}}
-      return createGate(samples,best,"BOOST");
+      return {...createGate(samples,best,"BOOST"),power:Math.max(1,Math.min(10,Number(o.power)||3))};
     })
     :[0.22,0.50,0.76].map(fraction=>createGate(samples,Math.floor(samples.length*fraction),"BOOST"));
 
