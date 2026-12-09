@@ -47,9 +47,9 @@ function openMapEditor() {
   document.getElementById("mapEditor").style.display="block";
   const saved=trackDefinitions.find(t=>t.isCustom);
   if(saved) {
-    editorPoints=saved.points.map(p=>[p[0]*1.2,p[1]*1.2]);
+    editorPoints=saved.points.map(p=>[p[0],p[1]]);
     editorPointElevations=Array.isArray(saved.pointElevations)?saved.pointElevations.slice():editorPoints.map(()=>Number(saved.elevation)||0);
-    editorObjects=Array.isArray(saved.editorObjects)?saved.editorObjects.map(o=>({...o,x:o.x*1.2,y:o.y*1.2})).filter(o=>o.type!=="wall"):[];
+    editorObjects=Array.isArray(saved.editorObjects)?saved.editorObjects.map(o=>({...o})).filter(o=>o.type!=="wall"):[];
     editorWallSections=Array.isArray(saved.editorWallSections)?saved.editorWallSections.map(w=>({...w})):[];
     document.getElementById("editorName").value=saved.name;
     document.getElementById("editorTheme").value=saved.kind;
@@ -144,8 +144,8 @@ function editorCanvasPoint(event) {
   const canvas=document.getElementById("editorCanvas");
   const rect=canvas.getBoundingClientRect();
   return [
-    Math.max(35,Math.min(canvas.width-35,(event.clientX-rect.left)*canvas.width/rect.width)),
-    Math.max(35,Math.min(canvas.height-35,(event.clientY-rect.top)*canvas.height/rect.height))
+    Math.max(35,Math.min(965,(event.clientX-rect.left)*1000/rect.width)),
+    Math.max(35,Math.min(615,(event.clientY-rect.top)*650/rect.height))
   ];
 }
 function drawEditorObject(c,o) {
@@ -218,13 +218,13 @@ function undoEditorPoint(){
 }
 function clearEditorPoints(){editorPoints=[];editorPointElevations=[];editorObjects=[];editorWallSections=[];editorWallStart=null;drawEditorPreview();}
 function loadEditorExample(){
-  editorPoints=[[600,90],[840,114],[1032,264],[1038,492],[840,660],[516,684],[216,564],[132,324],[312,132]];editorPointElevations=editorPoints.map(()=>0);
+  editorPoints=[[500,75],[700,95],[860,220],[865,410],[700,550],[430,570],[180,470],[110,270],[260,110]];editorPointElevations=editorPoints.map(()=>0);
   editorObjects=[];editorWallSections=[];editorWallStart=null;drawEditorPreview();
 }
 function makeCustomTrackDefinition() {
   const name=document.getElementById("editorName").value.trim().slice(0,24)||"My Custom Track";
   const kind=document.getElementById("editorTheme").value;
-  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),elevation:Number(document.getElementById("editorElevation").value),pointElevations:editorPointElevations.map(v=>Number(v)||0),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]*1000/1200),Math.round(p[1]*650/780)]),editorObjects:editorObjects.map(o=>({...o,x:o.x*1000/1200,y:o.y*650/780})),editorWallSections:editorWallSections.map(w=>({...w})),isCustom:true};
+  return {name,kind,roadWidth:Number(document.getElementById("editorRoadWidth").value),elevation:Number(document.getElementById("editorElevation").value),pointElevations:editorPointElevations.map(v=>Number(v)||0),...editorThemes[kind],points:editorPoints.map(p=>[Math.round(p[0]),Math.round(p[1])]),editorObjects:editorObjects.map(o=>({...o})),editorWallSections:editorWallSections.map(w=>({...w})),isCustom:true};
 }
 function installRemoteTrack(index,definition) {
   if(!Number.isInteger(index)||index<9||!definition||!Array.isArray(definition.points)||definition.points.length<6)return;
