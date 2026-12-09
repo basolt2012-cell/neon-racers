@@ -1118,7 +1118,8 @@ function checkPickups(car) {
     if(d<24) {
       const power=Math.max(1,Math.min(10,Number(pad.power)||3));
       car.v=Math.min(NORMAL_TOP_SPEED+power*.8,car.v+power*.35);
-      car.nitroTimer=Math.max(car.nitroTimer,Math.round(20+power*10));
+      // Pad boost is independent from player nitro and its cooldown.
+      car.padBoostTimer=Math.max(car.padBoostTimer||0,Math.round(20+power*10));
 
       car.boostPadCooldown=100;
 
@@ -1245,7 +1246,7 @@ function updateCar(car,input) {
   }
 
   // Gradual nitro push towards target speed.
-  if(car.nitroTimer>0&&car.v>=0) {
+  if((car.nitroTimer>0||car.padBoostTimer>0)&&car.v>=0) {
     const speedGap=NITRO_TARGET_SPEED-car.v;
 
     if(speedGap>0) {
@@ -1499,6 +1500,7 @@ function updateCar(car,input) {
   }
 
   if(car.nitroTimer>0) car.nitroTimer--;
+  if(car.padBoostTimer>0) car.padBoostTimer--;
   if(car.nitroCooldown>0) car.nitroCooldown--;
 }
 
