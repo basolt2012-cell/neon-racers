@@ -117,9 +117,23 @@ function drawEditorWallSections(c) {
     }
   }c.restore();
 }
+function setEditorEditVisibility(){
+  const object=editorObjects[selectedEditorObject];
+  const point=editorPoints[selectedEditorPoint];
+  const show=(id,yes)=>{const el=document.getElementById(id);if(el)el.hidden=!yes;};
+  const type=object?.type;
+  show("editorObjectCommon",!!object&&["cone","barrier","crate","tree","rock","lamp","boostPad","ramp"].includes(type));
+  show("editorBoostSettings",type==="boostPad");
+  show("editorRampSettings",type==="ramp"||type==="gap");
+  show("editorGapSettings",type==="gap");
+  show("editorPointSettings",!!point);
+  show("editorWallSettings",editorTool==="roadWall");
+  show("editorGapPlacementSettings",editorTool==="gap");
+}
 function selectEditorTool(tool){
   editorTool=tool;editorWallStart=null;
-  if(tool!=="select")selectedEditorObject=-1;
+  if(tool!=="select"){selectedEditorObject=-1;selectedEditorPoint=-1;}
+  setEditorEditVisibility();
   document.querySelectorAll(".editorItem").forEach(b=>b.classList.toggle("active",b.dataset.tool===tool));
   document.getElementById("editorHelp").textContent=tool==="select"?"Select a placed object or road point to move and edit it.":tool==="road"?"Tap the map to add road control points in order.":tool==="erase"?"Tap an object, wall section or road point to delete it.":"Selected: "+tool+". "+(tool==="roadWall"?"Tap a road section to toggle its guardrails.":tool==="checkpoint"?"Tap the road where this checkpoint should go.":tool==="gap"?"Place the gap across a straight section; a launch ramp will be added before it.":"Tap the map to place this item.");
   drawEditorPreview();
@@ -208,12 +222,13 @@ function addEditorPoint(event) {
     editorPoints.forEach((p,i)=>{const d=Math.hypot(point[0]-p[0],point[1]-p[1]);if(d<best.distance)best={kind:"point",index:i,distance:d};});
     selectedEditorObject=best.distance<55&&best.kind==="object"?best.index:-1;
     selectedEditorPoint=best.distance<55&&best.kind==="point"?best.index:-1;
-    if(selectedEditorObject>=0){const o=editorObjects[selectedEditorObject];["editorObjectSize","editorObjectAngle","editorBoostPower","editorRampHeight"].forEach((id,i)=>document.getElementById(id).value=[o.size||22,Math.round((o.angle||0)*180/Math.PI),o.power||3,o.height||38][i]);document.getElementById("editorHelp").textContent="Selected "+o.type+". Drag it to move; edit it with the controls.";}
+    if(selectedEditorObject>=0){const o=editorObjects[selectedEditorObject];["editorObjectSize","editorObjectAngle","editorBoostPower","editorRampHeight","editorGapSize"].forEach((id,i)=>document.getElementById(id).value=[o.size||22,Math.round((o.angle||0)*180/Math.PI),o.power||3,o.height||38,o.size>20?Math.round(o.size/55):o.size||6][i]);document.getElementById("editorHelp").textContent="Selected "+o.type+". Drag it to move; edit its available settings below.";}
     else if(selectedEditorPoint>=0){document.getElementById("editorPointElevation").value=editorPointElevations[selectedEditorPoint]||0;document.getElementById("editorPointWidth").value=editorPointWidths[selectedEditorPoint]||116;document.getElementById("editorHelp").textContent="Selected road point "+(selectedEditorPoint+1)+". Drag it to reshape this section; change its height below.";}
+    setEditorEditVisibility();
   }else if(tool==="road") {if(editorPoints.length<40){editorPoints.push(point);editorPointElevations.push(0);editorPointWidths.push(Number(document.getElementById("editorRoadWidth").value)||116);}}
   else if(tool==="roadWall") toggleEditorWall(point);
   else if(tool==="erase") eraseEditorAt(point);
-  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="gap"?Number(document.getElementById("editorGapSize").value):tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:tool==="boostPad"?42:22,angle:0,power:3,height:38});
+  else editorObjects.push({type:tool,x:point[0],y:point[1],size:tool==="gap"?Number(document.getElementById("editorGapPlacementSize").value):tool==="barrier"?38:tool==="tree"?34:tool==="rock"?26:tool==="lamp"?24:tool==="boostPad"?42:22,angle:0,power:3,height:38});
   drawEditorPreview();
 }
 function undoEditorPoint(){
@@ -273,11 +288,12 @@ selectEditorTool("road");
 document.getElementById("editorTheme").addEventListener("change",drawEditorPreview);
 document.getElementById("editorRoadWidth").addEventListener("input",drawEditorPreview);
 document.getElementById("editorElevation").addEventListener("input",drawEditorPreview);
-document.getElementById("editorGapSize").addEventListener("input",()=>{document.getElementById("editorGapSizeValue").textContent=document.getElementById("editorGapSize").value;drawEditorPreview();});
-function updateSelectedEditorObject(){const o=editorObjects[selectedEditorObject];if(!o)return;o.size=Number(document.getElementById("editorObjectSize").value);o.angle=Number(document.getElementById("editorObjectAngle").value)*Math.PI/180;o.power=Number(document.getElementById("editorBoostPower").value);o.height=Number(document.getElementById("editorRampHeight").value);drawEditorPreview();}
-["editorObjectSize","editorObjectAngle","editorBoostPower","editorRampHeight"].forEach(id=>document.getElementById(id).addEventListener("input",updateSelectedEditorObject));
+document.getElementById("editorGapPlacementSize").addEventListener("input",()=>{document.getElementById("editorGapPlacementSizeValue").textContent=document.getElementById("editorGapPlacementSize").value;});
+function updateSelectedEditorObject(field){const o=editorObjects[selectedEditorObject];if(!o)return;if(field==="size")o.size=Number(document.getElementById("editorObjectSize").value);if(field==="angle")o.angle=Number(document.getElementById("editorObjectAngle").value)*Math.PI/180;if(field==="power")o.power=Number(document.getElementById("editorBoostPower").value);if(field==="height")o.height=Number(document.getElementById("editorRampHeight").value);if(field==="gap")o.size=Number(document.getElementById("editorGapSize").value);drawEditorPreview();}
+[["editorObjectSize","size"],["editorObjectAngle","angle"],["editorBoostPower","power"],["editorRampHeight","height"],["editorGapSize","gap"]].forEach(([id,field])=>document.getElementById(id).addEventListener("input",()=>updateSelectedEditorObject(field)));
 document.getElementById("editorPointElevation").addEventListener("input",()=>{if(selectedEditorPoint>=0){editorPointElevations[selectedEditorPoint]=Number(document.getElementById("editorPointElevation").value);drawEditorPreview();}});
 document.getElementById("editorPointWidth").addEventListener("input",()=>{if(selectedEditorPoint>=0){editorPointWidths[selectedEditorPoint]=Number(document.getElementById("editorPointWidth").value);drawEditorPreview();}});
+setEditorEditVisibility();
 
 function populateTrackOptions() {
   const select=document.getElementById("trackSelect");
