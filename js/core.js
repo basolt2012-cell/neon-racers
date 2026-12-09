@@ -758,7 +758,7 @@ function generateTrack(def,index) {
     const storedSize=Number(object.size)||6;
     const half=Math.max(2,Math.min(12,Math.round(storedSize>20?storedSize/55:storedSize)));
     const startIndex=Math.max(0,center-half),endIndex=Math.min(samples.length-1,center+half),rampIndex=Math.max(0,startIndex-4);
-    ramps.push({...createGate(samples,rampIndex,"JUMP"),id:"editor-gap-"+gaps.length,active:true});
+    ramps.push({...createGate(samples,rampIndex,"JUMP"),id:"editor-gap-"+gaps.length,active:true,height:Math.max(12,Math.min(120,Number(object.height)||38))});
     gaps.push({id:"editor-gap-"+gaps.length,startIndex,endIndex,rampIndex,centerIndex:center});
   }
 
