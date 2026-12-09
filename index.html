@@ -67,6 +67,7 @@
     <aside class="editorPalette" aria-label="Map items">
       <h3>ROAD & WALLS</h3>
       <button class="editorItem active" data-tool="road"><span class="itemPreview">🛣️</span><span>Road points</span></button>
+      <button class="editorItem" data-tool="select"><span class="itemPreview">🖱️</span><span>Select / move / edit</span></button>
       <button class="editorItem" data-tool="roadWall"><span class="itemPreview">🚧</span><span>Road walls<br><small>Tap a road section</small></span></button>
       <button class="editorItem" data-tool="erase"><span class="itemPreview">🧽</span><span>Delete item<br><small>Tap what to remove</small></span></button>
       <h3>OBSTACLES</h3>
@@ -76,22 +77,28 @@
       <button class="editorItem" data-tool="boostPad"><span class="itemPreview">⚡</span><span>Boost pad</span></button>
       <button class="editorItem" data-tool="checkpoint"><span class="itemPreview">🏁</span><span>Checkpoint gate</span></button>
       <button class="editorItem" data-tool="gap"><span class="itemPreview">🌉</span><span>Jump gap</span></button>
+      <button class="editorItem" data-tool="ramp"><span class="itemPreview">📐</span><span>Launch ramp</span></button>
       <h3>DECORATIONS</h3>
       <button class="editorItem" data-tool="tree"><span class="itemPreview">🌳</span><span>Tree</span></button>
       <button class="editorItem" data-tool="rock"><span class="itemPreview">🪨</span><span>Rock</span></button>
       <button class="editorItem" data-tool="lamp"><span class="itemPreview">💡</span><span>Street lamp</span></button>
     </aside>
     <div class="editorStage">
-    <canvas id="editorCanvas" width="1000" height="650" aria-label="Map editor drawing area"></canvas>
+    <canvas id="editorCanvas" width="1200" height="780" aria-label="Map editor drawing area"></canvas>
     <div class="editorControls">
       <label>Map name <input id="editorName" maxlength="24" value="My Custom Track"></label>
       <label>Theme <select id="editorTheme"><option value="forest">Forest</option><option value="desert">Desert</option><option value="city">City</option><option value="snow">Snow</option><option value="harbor">Harbor</option><option value="jungle">Jungle</option><option value="volcano">Volcano</option><option value="industrial">Industrial</option></select></label>
       <label>Road width <input id="editorRoadWidth" type="range" min="70" max="180" step="2" value="116"></label>
       <label>Track elevation <input id="editorElevation" type="range" min="0" max="120" step="5" value="0"></label>
+      <label>Selected point height <input id="editorPointElevation" type="range" min="0" max="180" step="5" value="0"></label>
       <label>Gap size <input id="editorGapSize" type="range" min="2" max="12" step="1" value="6"> <span id="editorGapSizeValue">6</span></label>
       <span id="editorPointCount">0 points</span>
       <label>Wall side <select id="editorWallSide"><option value="both">Both sides</option><option value="left">Left side</option><option value="right">Right side</option></select></label>
       <span id="editorObjectCount">0 placed items</span>
+      <label>Object size <input id="editorObjectSize" type="range" min="10" max="100" value="28"></label>
+      <label>Object rotation <input id="editorObjectAngle" type="range" min="0" max="359" value="0"></label>
+      <label>Booster power <input id="editorBoostPower" type="range" min="1" max="10" value="3"></label>
+      <label>Ramp launch height <input id="editorRampHeight" type="range" min="12" max="120" step="2" value="38"></label>
     </div>
     <div class="editorControls">
       <button onclick="undoEditorPoint()">Undo point</button>
