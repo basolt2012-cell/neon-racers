@@ -73,7 +73,7 @@ Open the multiplayer lobby to:
 - Join a room using a six-digit code
 - Browse and join available public rooms
 
-The lobby uses [PeerJS](https://peerjs.com/) for browser-to-browser connections. Multiplayer room discovery depends on PeerJS Cloud room-listing support. Private rooms can still be joined directly by code when supported by the PeerJS service.
+The lobby uses [PeerJS](https://peerjs.com/) for browser-to-browser connections. This repository includes a self-hostable PeerServer configured with peer discovery enabled. After deploying it, set the hostname in `peer-config.js`; until then, the game falls back to the default PeerJS Cloud service.
 
 > Multiplayer behavior depends on WebRTC and PeerJS availability in the browser and on the network.
 
@@ -122,12 +122,23 @@ Use a modern desktop or mobile browser with support for:
 - The Fullscreen API
 - JavaScript ES6 features
 
+## Multiplayer server setup
+
+A deployable PeerServer is included in `server/` and `render.yaml`.
+
+1. Push this repository to GitHub.
+2. In Render, create a new Blueprint from this repository and deploy the `render.yaml` service (`neon-racers-peer-server`).
+3. Copy the deployed service hostname (for example, `your-service.onrender.com`).
+4. Open `peer-config.js` and set `host` to that hostname. Keep `port: 443`, `path: "/peerjs"`, and `secure: true` for the Render HTTPS service.
+5. Commit the config change and reload the game. The public room browser will then use the self-hosted server's peer directory.
+
+The server is separate from GitHub Pages; committing the files does not deploy the server automatically. The game falls back to PeerJS Cloud while `host` is blank. The server provides signaling and peer discovery; race state remains peer-to-peer and is not stored in a database.
+
 ## Multiplayer limitations
 
 - A room supports up to six players.
-- Public room discovery requires PeerJS room-listing support.
-- Room discovery and connection reliability vary by browser, firewall, network, and PeerJS service availability.
-- Multiplayer is peer-to-peer and does not use a dedicated game server or persistent database.
+- The PeerServer must be deployed and `peer-config.js` must contain its hostname for self-hosted public room discovery.
+- Room discovery and connection reliability vary by browser, firewall, network, and hosting-service availability.
 
 ## License
 
