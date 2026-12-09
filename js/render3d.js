@@ -1,10 +1,11 @@
 /* Neon Racers: Three.js 3D renderer. Physics and multiplayer remain in the existing simulation. */
 (function(){
-  const fallback=window.draw, canvas=document.getElementById("game3d");
+  const fallback=window.draw, canvas=document.getElementById("game3d"), miniMap=document.getElementById("miniMap");
   if(!window.THREE||!canvas){if(canvas)canvas.hidden=true;return;}
   const T=THREE;
   let renderer,scene,camera,world,built=null,last=performance.now(),cameraReady=false;
   const models=new Map(),coins=[];
+  const miniCtx=miniMap?miniMap.getContext("2d"):null;
   const V=(p,h=0)=>new T.Vector3(p.x-WORLD_WIDTH/2,h,p.y-WORLD_HEIGHT/2);
   const material=(color,roughness=.8,metalness=0,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra});
   const add=(parent,geo,mat,x=0,y=0,z=0)=>{
@@ -180,6 +181,25 @@
   function resize(){const r=canvas.getBoundingClientRect(),w=Math.max(1,r.width||1000),h=Math.max(1,r.height||650);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   addEventListener("resize",resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);
   const camPos=new T.Vector3(),camGoal=new T.Vector3(),look=new T.Vector3(),lookGoal=new T.Vector3(),fwd=new T.Vector3();
+  function drawMiniMap3D(player,inCave){
+    if(!miniCtx||!miniMap||!activeTrack)return;
+    const c=miniCtx,w=miniMap.width,h=miniMap.height,pad=9;
+    c.clearRect(0,0,w,h);c.fillStyle="rgba(5,12,25,.92)";c.fillRect(0,0,w,h);
+    c.strokeStyle=activeTrack.accent||"#00eaff";c.lineWidth=1.5;c.strokeRect(.75,.75,w-1.5,h-1.5);
+    const points=inCave&&activeTrack.underground?activeTrack.underground.samples:activeTrack.samples;
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+    const scale=Math.min((w-pad*2)/Math.max(1,maxX-minX),(h-pad*2)/Math.max(1,maxY-minY));
+    const ox=(w-(maxX-minX)*scale)/2-minX*scale,oy=(h-(maxY-minY)*scale)/2-minY*scale;
+    c.beginPath();points.forEach((p,i)=>{const x=ox+p.x*scale,y=oy+p.y*scale;if(i)c.lineTo(x,y);else c.moveTo(x,y);});
+    if(!inCave)c.closePath();c.strokeStyle=inCave?(activeTrack.accent||"#00eaff"):"#9baabb";c.lineWidth=5;c.lineJoin="round";c.lineCap="round";c.stroke();
+    c.strokeStyle=inCave?"#e3ebff":"#38495c";c.lineWidth=2.5;c.stroke();
+    for(const id of Object.keys(cars)){const car=cars[id];if(((car.layer==="underground")!==inCave))continue;
+      c.beginPath();c.arc(ox+car.x*scale,oy+car.y*scale,id===myId?4:3,0,Math.PI*2);c.fillStyle=car.color||"#fff";c.fill();
+      if(id===myId){c.strokeStyle="#fff";c.lineWidth=1.2;c.stroke();}
+    }
+    c.fillStyle="#eaf7ff";c.font="bold 9px Arial";c.fillText(inCave?"CAVE":"TRACK",7,11);
+  }
   function draw3D(){
     if(!activeTrack||!renderer){fallback?.();return;}
     if(built!==activeTrack)build(activeTrack);
@@ -189,12 +209,18 @@
     if(world.userData.cave)world.userData.cave.visible=inCave;
     for(const id of Object.keys(cars)){
       const c=cars[id];let m=models.get(id);if(!m){m=carModel(c);models.set(id,m);}
-      const cave=c.layer==="underground"&&activeTrack.underground;
+      const cave=c.layer==="underground"&&!!activeTrack.underground;
       const tunnel=activeTrack.underground;
-      const caveY=cave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(c.tunnelProgress||0):0;
+      let caveProgress=Number(c.tunnelProgress);
+      if(cave&&(!Number.isFinite(caveProgress)||caveProgress<0||caveProgress>=tunnel.samples.length)){
+        let nearest=0,best=Infinity;
+        for(let i=0;i<tunnel.samples.length;i++){const p=tunnel.samples[i],d=(p.x-c.x)**2+(p.y-c.y)**2;if(d<best){best=d;nearest=i;}}
+        caveProgress=nearest;
+      }
+      const caveY=cave&&world.userData.cave?.userData.heightAt?world.userData.cave.userData.heightAt(caveProgress||0):0;
       m.position.set(c.x-WORLD_WIDTH/2,(cave?caveY:(Number(activeTrack.elevation)||0))+(c.airHeight||0),c.y-WORLD_HEIGHT/2);
       m.rotation.y=-c.a;m.userData.flames.forEach(f=>f.visible=c.nitroTimer>0);
-      m.visible=id===myId||cave===inCave;
+      m.visible=id===myId||((c.layer==="underground")===inCave);
     }
     for(const [id,m] of models)if(!cars[id]){world.remove(m);models.delete(id);}
     for(const item of coins){item.mesh.visible=!inCave&&item.src.active;item.mesh.rotation.y+=dt*1.8;}
@@ -212,6 +238,7 @@
       }
       camera.position.copy(camPos);camera.lookAt(look);
     }
+    drawMiniMap3D(player,inCave);
     if(typeof updateFinishPanel==="function")updateFinishPanel();
     renderer.render(scene,camera);
   }
