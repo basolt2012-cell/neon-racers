@@ -737,8 +737,13 @@ function generateTrack(def,index) {
 
   const ramps=(def.rampFractions||[]).map((fraction,i)=>({
     ...createGate(samples,Math.floor(samples.length*fraction),"RAMP"),
-    id:i,active:true
+    id:i,active:true,height:38
   }));
+  if(def.isCustom)for(const object of (def.editorObjects||[]).filter(o=>o.type==="ramp")){
+    const x=object.x*WORLD_SCALE,y=object.y*WORLD_SCALE;let best=0,bestDistance=Infinity;
+    for(let i=0;i<samples.length;i++){const d=(samples[i].x-x)**2+(samples[i].y-y)**2;if(d<bestDistance){bestDistance=d;best=i;}}
+    ramps.push({...createGate(samples,best,"RAMP"),id:"editor-ramp-"+ramps.length,active:true,height:Math.max(12,Math.min(120,Number(object.height)||38))});
+  }
   // Keep gaps short enough for the standard jump arc to clear comfortably.
   const gaps=(def.gapFractions||[]).map((fraction,i)=>{
     const center=Math.floor(samples.length*fraction),half=3;
@@ -782,7 +787,7 @@ function generateTrack(def,index) {
     };
   });
 
-  const obstacleFractions=[0.075,0.205,0.355,0.495,0.645,0.785,0.915];
+  const obstacleFractions=def.isCustom?[]:[0.075,0.205,0.355,0.495,0.645,0.785,0.915];
   const obstacles=obstacleFractions.map((fraction,i)=>{
     const sampleIndex=Math.floor(samples.length*fraction);
     const p=samples[sampleIndex];
@@ -841,11 +846,17 @@ function generateTrack(def,index) {
   }):[];
   shortcuts.push(...splitRoutes);
 
+  const elevationProfile=samples.map((_,i)=>{
+    if(!def.isCustom||!Array.isArray(def.pointElevations)||!def.pointElevations.length)return Number(def.elevation)||0;
+    const segment=Math.floor(i/steps),t=(i%steps)/steps,next=(segment+1)%def.pointElevations.length;
+    const a=Number(def.pointElevations[segment])||0,b=Number(def.pointElevations[next])||0;return a+(b-a)*t;
+  });
   const track={
     ...def,
     index,
     samples,
     elevation:Number(def.elevation)||0,
+    elevationProfile,
     checkpointGates,
     finishGate,
     boostPads,
