@@ -1114,8 +1114,7 @@ function checkPickups(car) {
     );
 
     if(d<24) {
-      const source=(activeTrack.editorObjects||[]).find(o=>o.type==="boostPad"&&Math.hypot(o.x*WORLD_SCALE-pad.x,o.y*WORLD_SCALE-pad.y)<18);
-      const power=Math.max(1,Math.min(10,Number(source?.power)||3));
+      const power=Math.max(1,Math.min(10,Number(pad.power)||3));
       car.v=Math.min(NORMAL_TOP_SPEED+power*.8,car.v+power*.35);
       car.nitroTimer=Math.max(car.nitroTimer,Math.round(20+power*10));
 
