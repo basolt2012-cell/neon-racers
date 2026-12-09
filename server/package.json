@@ -1,0 +1,16 @@
+{
+  "name": "neon-racers-peer-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PeerJS signaling server with peer discovery for Neon Racers",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "peer": "^1.0.2"
+  }
+}
