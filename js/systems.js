@@ -21,7 +21,17 @@ async function stopRoomDiscovery() {
   }
 }
 
+function openSoloTrackPicker() {
+  document.getElementById("soloTrackPicker").style.display="block";
+  document.getElementById("mapEditor").style.display="none";
+  document.getElementById("multiplayerLobby").style.display="none";
+  document.getElementById("soloModeButton").style.display="none";
+  document.getElementById("mapInfo").textContent="Choose a circuit, then start your solo race.";
+}
+
 function openMultiplayerLobby() {
+  document.getElementById("soloTrackPicker").style.display="none";
+  document.getElementById("soloModeButton").style.display="inline-block";
   document.getElementById("multiplayerLobby").style.display="block";
   refreshRoomList();
   if(roomRefreshTimer) clearInterval(roomRefreshTimer);
@@ -185,8 +195,76 @@ function renderPublicRooms(rooms) {
   }
 }
 
+let multiplayerVotes={};
+let rouletteActive=false;
+
+function renderMultiplayerMapChoices() {
+  const root=document.getElementById("multiplayerMapChoices");
+  if(!root)return;
+  root.innerHTML="";
+  trackDefinitions.forEach((track,index)=>{
+    const choice=document.createElement("button");
+    choice.type="button";
+    choice.className="multiplayerMapChoice"+(multiplayerVotes[myId]===index?" selected":"");
+    choice.innerHTML="<strong></strong><small></small>";
+    choice.querySelector("strong").textContent=track.name+(track.isCustom?" ★":"");
+    choice.querySelector("small").textContent=mapDescriptions[index]||(track.isCustom?"Custom circuit":"Arcade circuit");
+    choice.disabled=rouletteActive||raceStarted;
+    choice.addEventListener("click",()=>chooseMultiplayerMap(index));
+    root.appendChild(choice);
+  });
+  updateMapVoteStatus();
+}
+
+function updateMapVoteStatus() {
+  const status=document.getElementById("mapVoteStatus");
+  if(!status)return;
+  const total=Object.keys(cars).length;
+  const voted=Object.keys(multiplayerVotes).filter(id=>cars[id]).length;
+  status.textContent=(multiplayerVotes[myId]!==undefined?"Your choice: "+(trackDefinitions[multiplayerVotes[myId]]?.name||"Map")+". ":"Choose your map. ")+voted+"/"+total+" players have voted.";
+  const start=document.getElementById("startRaceButton");
+  if(start&&hostMode)start.disabled=rouletteActive||voted<total||total<1;
+}
+
+function chooseMultiplayerMap(index) {
+  if(!Number.isInteger(index)||!trackDefinitions[index]||rouletteActive||raceStarted)return;
+  multiplayerVotes[myId]=index;
+  renderMultiplayerMapChoices();
+  if(hostMode){
+    for(const id in connections)if(connections[id]?.open)connections[id].send({type:"mapVotes",votes:multiplayerVotes});
+  } else if(myConnection?.open) {
+    myConnection.send({type:"mapVote",track:index});
+  }
+}
+
+function runMapRoulette(finalTrack) {
+  rouletteActive=true;
+  const display=document.getElementById("mapRouletteDisplay");
+  const choices=document.getElementById("multiplayerMapChoices");
+  const start=document.getElementById("startRaceButton");
+  if(start)start.disabled=true;
+  if(choices)choices.querySelectorAll("button").forEach(button=>button.disabled=true);
+  document.getElementById("preRaceTitle").textContent="MAP ROULETTE";
+  const valid=Object.keys(multiplayerVotes).map(id=>multiplayerVotes[id]).filter(index=>Number.isInteger(index)&&trackDefinitions[index]);
+  if(!valid.length)valid.push(finalTrack);
+  let tick=0;
+  const spin=setInterval(()=>{
+    const index=valid[tick%valid.length];
+    display.textContent="🎲 "+trackDefinitions[index].name+"...";
+    tick++;
+  },110);
+  setTimeout(()=>{
+    clearInterval(spin);
+    display.textContent="🏁 SELECTED MAP: "+trackDefinitions[finalTrack].name;
+    setTrack(finalTrack);
+    for(const id in connections)if(connections[id]?.open)connections[id].send({type:"raceStarting"});
+    beginRaceCountdown();
+  },3000);
+}
+
 function hostGame() {
-  setTrack(Number(document.getElementById("trackSelect").value));
+  setTrack(0);
+  multiplayerVotes={host:0};
   hostMode=true;
   soloMode=false;
   currentRoomVisibility=document.getElementById("roomVisibility").value;
@@ -239,16 +317,25 @@ function hostGame() {
         }
 
         updatePreRacePanel();
+        updateMapVoteStatus();
         conn.send({
           type:"welcome",
           id,
           track:selectedTrack,
+          votes:multiplayerVotes,
           trackDefinition:selectedTrack>=9?trackDefinitions[selectedTrack]:null,
           roomCode:currentRoomCode,
           raceStarted
         });
         if(raceStarted) conn.send({type:"raceAlreadyStarted"});
         return;
+      }
+
+      if(data.type==="mapVote"&&Number.isInteger(data.track)&&trackDefinitions[data.track]) {
+        multiplayerVotes[conn.peer]=data.track;
+        for(const playerId in connections)if(connections[playerId]?.open)connections[playerId].send({type:"mapVotes",votes:multiplayerVotes});
+        updateMapVoteStatus();
+        renderMultiplayerMapChoices();
       }
 
       if(data.type==="input"&&cars[data.id]) {
@@ -264,7 +351,10 @@ function hostGame() {
       if(joined) {
         delete cars[conn.peer];
         delete connections[conn.peer];
+        delete multiplayerVotes[conn.peer];
         updatePreRacePanel();
+        updateMapVoteStatus();
+        renderMultiplayerMapChoices();
       }
     });
   });
@@ -302,6 +392,7 @@ function joinGame(codeOverride) {
     myConnection.on("data",data=>{
       if(data.type==="welcome") {
         myId=data.id;
+        multiplayerVotes=data.votes||{};
         if(data.trackDefinition) installRemoteTrack(data.track,data.trackDefinition);
         remoteTargets={};
         lastRemoteFrameTime=performance.now();
@@ -309,6 +400,8 @@ function joinGame(codeOverride) {
         document.getElementById("roomCode").textContent="ROOM CODE: "+(data.roomCode||code);
         closeMultiplayerLobby();
         startGame();
+        document.getElementById("multiplayerMapVoting").style.display="block";
+        renderMultiplayerMapChoices();
         setStatus("Connected!");
         if(data.raceStarted) {
           raceStarted=true;
@@ -319,6 +412,16 @@ function joinGame(codeOverride) {
       if(data.type==="roomFull") {
         setStatus("That room is full (maximum 6 players).");
         myConnection.close();
+      }
+
+      if(data.type==="mapVotes") {
+        multiplayerVotes=data.votes||{};
+        renderMultiplayerMapChoices();
+      }
+
+      if(data.type==="rouletteStart") {
+        multiplayerVotes=data.votes||multiplayerVotes;
+        runMapRoulette(data.track);
       }
 
       if(data.type==="raceStarting") {
@@ -370,6 +473,8 @@ function joinGame(codeOverride) {
 }
 
 function soloGame() {
+  document.getElementById("soloTrackPicker").style.display="block";
+  document.getElementById("soloModeButton").style.display="none";
   setTrack(
     Number(document.getElementById("trackSelect").value)
   );
@@ -392,14 +497,17 @@ function soloGame() {
 
 function startGame() {
   document.getElementById("menu").style.display="none";
+  document.getElementById("soloTrackPicker").style.display="none";
   document.getElementById("gameArea").style.display="block";
   document.getElementById("preRacePanel").style.display="block";
   document.getElementById("startRaceButton").style.display=hostMode?"inline-block":"none";
+  document.getElementById("multiplayerMapVoting").style.display=hostMode?"block":"none";
   document.getElementById("preRaceTitle").textContent=hostMode?"RACE LOBBY":soloMode?"GET READY!":"WAITING FOR HOST";
   paused=false;
   raceStarted=false;
   countdownActive=false;
   gameRunning=true;
+  if(hostMode)renderMultiplayerMapChoices();
   updatePreRacePanel();
   requestAnimationFrame(gameLoop);
 }
@@ -409,12 +517,16 @@ function updatePreRacePanel() {
   if(!panel||!gameRunning||raceStarted) return;
   const players=Object.keys(cars).length;
   const status=document.getElementById("preRaceStatus");
-  if(hostMode) {
-    status.textContent=players+" player"+(players===1?"":"s")+" joined. Wait for everyone, then click Start Race.";
-    document.getElementById("startRaceButton").disabled=countdownActive;
+  const voting=document.getElementById("multiplayerMapVoting");
+  if(hostMode||(!soloMode&&myId!=="player")) {
+    if(voting)voting.style.display="block";
+    status.textContent="Everyone chooses a map. Once all players have voted, the host spins the roulette.";
+    updateMapVoteStatus();
   } else if(soloMode) {
+    if(voting)voting.style.display="none";
     status.textContent="Get ready! The race starts in 5 seconds.";
   } else {
+    if(voting)voting.style.display="none";
     status.textContent=countdownActive?"Race starting soon...":"Waiting for the host to start. Players in room: "+players+".";
   }
 }
@@ -429,11 +541,19 @@ function beginRaceCountdown() {
 }
 
 function hostStartRace() {
-  if(!hostMode||!gameRunning||raceStarted||countdownActive) return;
-  for(const id in connections) {
-    if(connections[id]?.open) connections[id].send({type:"raceStarting"});
+  if(!hostMode||!gameRunning||raceStarted||countdownActive||rouletteActive)return;
+  const playerIds=Object.keys(cars);
+  const missing=playerIds.filter(id=>!Number.isInteger(multiplayerVotes[id]));
+  if(missing.length) {
+    document.getElementById("mapVoteStatus").textContent="Waiting for "+missing.length+" player"+(missing.length===1?"":"s")+" to choose a map.";
+    return;
   }
-  beginRaceCountdown();
+  const votedMaps=playerIds.map(id=>multiplayerVotes[id]).filter(index=>Number.isInteger(index)&&trackDefinitions[index]);
+  if(!votedMaps.length)return;
+  const finalTrack=votedMaps[Math.floor(Math.random()*votedMaps.length)];
+  rouletteActive=true;
+  for(const id in connections)if(connections[id]?.open)connections[id].send({type:"rouletteStart",track:finalTrack,votes:multiplayerVotes});
+  runMapRoulette(finalTrack);
 }
 
 function finishRaceCountdown() {
