@@ -325,3 +325,21 @@ canvas {
 #miniMap{position:absolute;top:16px;right:max(2.5%,calc((100% - 1100px)/2 + 16px));z-index:6;width:180px;height:125px;margin:0;border:1px solid #00eaff;border-radius:8px;background:rgba(5,12,25,.92);box-shadow:0 0 14px rgba(0,234,255,.28);transform:none;pointer-events:none}
 #gameArea:fullscreen #miniMap{top:14px;right:14px;width:180px;height:125px}
 @media(max-width:650px){#miniMap{top:10px;right:10px;width:132px;height:92px}#gameArea:fullscreen #miniMap{top:8px;right:8px;width:132px;height:92px}}
+
+
+/* Track selection gallery */
+#menu > h2 { margin:12px 0 16px; }
+#trackSelect[hidden] { display:none !important; }
+.trackGallery { width:min(1120px,100%); margin:0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:14px; text-align:left; }
+.trackCard { --track-accent:#00eaff; display:flex; flex-direction:column; min-width:0; margin:0; padding:9px; overflow:hidden; text-align:left; border:1px solid #29445f; border-radius:12px; background:linear-gradient(155deg,#14243a,#0b1422 78%); transition:border-color .16s,box-shadow .16s,transform .16s; }
+.trackCard:hover { border-color:var(--track-accent); background:#172b42; transform:translateY(-2px); }
+.trackCard.selected { border:2px solid var(--track-accent); padding:8px; box-shadow:0 0 0 1px color-mix(in srgb,var(--track-accent) 28%,transparent),0 0 18px color-mix(in srgb,var(--track-accent) 22%,transparent); }
+.trackPreview { display:block; width:100%; height:auto; aspect-ratio:320/150; margin:0 0 9px; border:1px solid #ffffff20; border-radius:7px; background:#102a31; transform:none; box-shadow:none; }
+.trackCardInfo { display:flex; flex-direction:column; gap:6px; }
+.trackCardInfo strong { color:#fff; font-size:16px; letter-spacing:.3px; }
+.trackDescription { min-height:36px; color:#aab8ca; font-size:12px; line-height:1.5; }
+.trackTags { display:flex; flex-wrap:wrap; gap:5px; }
+.trackTags span { padding:3px 6px; border:1px solid color-mix(in srgb,var(--track-accent) 45%,#29445f); border-radius:4px; color:var(--track-accent); font-size:9px; font-weight:800; letter-spacing:.7px; }
+#mapInfo { max-width:760px; min-height:22px; margin:13px auto 16px; }
+@media(max-width:560px) { .trackGallery { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .trackCard { padding:6px; } .trackCard.selected { padding:5px; } .trackCardInfo strong { font-size:13px; } .trackDescription { font-size:11px; min-height:48px; } .trackTags span { font-size:8px; } }
+@media(max-width:360px) { .trackGallery { grid-template-columns:1fr; } }
