@@ -347,6 +347,8 @@ canvas {
 
 /* Solo map picker and multiplayer map vote */
 #soloTrackPicker { max-width:1100px; margin:14px auto; }
+.startMapRaceButton { display:block; width:min(420px,100%); margin:0 auto 16px; padding:15px 22px; font-size:18px; font-weight:900; letter-spacing:1px; color:#06121e; background:linear-gradient(100deg,#00eaff,#65ffbd); border:0; box-shadow:0 0 22px rgba(0,234,255,.28); }
+.startMapRaceButton:hover { background:linear-gradient(100deg,#65ffbd,#00eaff); }
 .multiplayerMapChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; max-height:260px; overflow:auto; padding:6px; }
 .multiplayerMapChoice { margin:0; min-height:58px; text-align:left; border:1px solid #31516c; background:#0b1524; }
 .multiplayerMapChoice strong { display:block; color:#00eaff; }
