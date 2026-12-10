@@ -1119,7 +1119,8 @@ function checkPickups(car) {
       car.v=Math.min(NORMAL_TOP_SPEED+power,car.v+power*.7);
       car.padBoostTimer=Math.max(car.padBoostTimer||0,Math.round(35+power*12));
       car.boostPadCooldowns[i]=100;
-      addBurst(car.x,car.y,activeTrack.accent,16);
+      car.boostPadNotice=90;
+      addBurst(car.x,car.y,"#54ffbd",24);
     }
   }
 }
@@ -1491,6 +1492,7 @@ function updateCar(car,input) {
 
   if(car.nitroTimer>0) car.nitroTimer--;
   if(car.padBoostTimer>0) car.padBoostTimer--;
+  if(car.boostPadNotice>0) car.boostPadNotice--;
   if(car.nitroCooldown>0) car.nitroCooldown--;
 }
 
@@ -1732,6 +1734,7 @@ function update() {
           lastLapTime:car.lastLapTime,bestLapTime:car.bestLapTime,
           totalTime:car.totalTime,finished:car.finished,finishedAt:car.finishedAt,
           nitroTimer:car.nitroTimer,nitroCooldown:car.nitroCooldown,
+          padBoostTimer:car.padBoostTimer,boostPadNotice:car.boostPadNotice,
            airTimer:car.airTimer,airHeight:car.airHeight,
            layer:car.layer||"surface",tunnelProgress:car.tunnelProgress||0,
           raceStartTime:car.raceStartTime
@@ -1796,7 +1799,9 @@ function updateHUD() {
     "Coins: "+car.coins;
 
   document.getElementById("nitro").textContent=
-    car.nitroTimer>0
+    car.boostPadNotice>0
+      ?"BOOST PAD! + SPEED"
+      :car.nitroTimer>0
       ?"NITRO ACTIVE"
       :car.nitroCooldown>0
       ?"Nitro: "+Math.ceil(car.nitroCooldown/60)+"s"
