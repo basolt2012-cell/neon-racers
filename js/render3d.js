@@ -75,6 +75,25 @@
       add(g,new T.BoxGeometry(7,48,7),glow,half,24,0);
       add(g,new T.BoxGeometry(roadWidth+18,7,8),dark,0,49,0);
       add(g,new T.BoxGeometry(roadWidth+10,2,9),glow,0,51,0);
+    }else if(kind==="boost"){
+      const padWidth=roadWidth*.82;
+      const padMat=material("#102a35",.32,.55,{emissive:"#063b49",emissiveIntensity:.8});
+      const hot=material("#54ffbd",.24,.3,{emissive:"#00ffae",emissiveIntensity:2.4});
+      const edge=material("#16cfff",.22,.35,{emissive:"#00aaff",emissiveIntensity:2});
+      add(g,new T.BoxGeometry(padWidth,2.4,32),padMat,0,2.1,0);
+      for(const x of [-padWidth*.47,padWidth*.47]){
+        add(g,new T.BoxGeometry(3,2,34),edge,x,3.2,0);
+        for(const z of [-12,0,12])add(g,new T.BoxGeometry(5,2,3),hot,x,3.3,z);
+      }
+      // Three large forward-pointing neon chevrons make the pad read as a
+      // speed booster rather than a plain dark strip.
+      for(const z of [-10,0,10]){
+        for(const side of [-1,1]){
+          const arrow=add(g,new T.BoxGeometry(roadWidth*.19,2.2,4),hot,side*roadWidth*.105,3.6,z);
+          arrow.rotation.y=side*.62;
+        }
+      }
+      add(g,new T.BoxGeometry(padWidth*.48,1.6,3),edge,0,3.2,17);
     }else{
       for(const z of [-roadWidth*.34,0,roadWidth*.34]){
         const stripe=add(g,new T.BoxGeometry(5,1.2,roadWidth*.23),glow,0,1.8,z);
