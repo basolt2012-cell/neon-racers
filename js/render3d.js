@@ -219,7 +219,7 @@
       // Keep the roof continuous. When another road runs close beside this
       // tunnel, omit only the lower side-wall strips facing that road rather
       // than deleting complete cross-sections (which created giant gaps).
-      const shellPositions=[],shellIndices=[],shellSteps=10,roofHeight=76;
+      const shellPositions=[],shellIndices=[],shellSteps=10,roofHeight=108;
       for(let i=0;i<tunnel.samples.length;i++){
         const p=tunnel.samples[i],before=tunnel.samples[Math.max(0,i-1)],after=tunnel.samples[Math.min(tunnel.samples.length-1,i+1)];
         const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
@@ -228,14 +228,10 @@
           const a=Math.PI*j/shellSteps,side=Math.cos(a)*half,up=Math.sin(a)*roofHeight;
           shellPositions.push(p.x-WORLD_WIDTH/2+nx*side,h+up,p.y-WORLD_HEIGHT/2+ny*side);
           if(i&&j<shellSteps){
-            // Preserve the roof and upper arch at every crossing. Only remove
-            // the two lowest side strips where another road is close or a
-            // known over/under crossing occurs.
-            const sideWallNearRoad=(nearOtherRoad[i]||inCrossing(i))&&(j<2||j>=shellSteps-2);
-            if(!sideWallNearRoad){
-              const q=(i-1)*(shellSteps+1)+j,r=q+shellSteps+1;
-              shellIndices.push(q,r,q+1,q+1,r,r+1);
-            }
+            // Keep every shell segment connected. Skipping side-wall
+            // strips at crossings made visible holes along the cave walls.
+            const q=(i-1)*(shellSteps+1)+j,r=q+shellSteps+1;
+            shellIndices.push(q,r,q+1,q+1,r,r+1);
           }
         }
       }
@@ -347,9 +343,11 @@
         // Tunnel samples are stored in driving order. Keep that direction
         // fixed: flipping it against the car's instantaneous heading can
         // swap the chase camera to the front during turns or heading jitter.
-        const back=47,forward=31;
-        camGoal.set(player.x-WORLD_WIDTH/2-tx*back,level+27,player.y-WORLD_HEIGHT/2-ty*back);
-        lookGoal.set(player.x-WORLD_WIDTH/2+tx*forward,level+7,player.y-WORLD_HEIGHT/2+ty*forward);
+        // A little more headroom and a wider chase distance reduce the
+        // cramped, zoomed-in feeling beneath the taller cave roof.
+        const back=58,forward=34;
+        camGoal.set(player.x-WORLD_WIDTH/2-tx*back,level+36,player.y-WORLD_HEIGHT/2-ty*back);
+        lookGoal.set(player.x-WORLD_WIDTH/2+tx*forward,level+8,player.y-WORLD_HEIGHT/2+ty*forward);
       }else{
         const cameraLift=76,followDistance=122;
         camGoal.set(player.x-WORLD_WIDTH/2,level+cameraLift,player.y-WORLD_HEIGHT/2).addScaledVector(fwd,-followDistance);
