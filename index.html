@@ -20,19 +20,9 @@
 <div id="menu">
   <h2>Choose Your Track</h2>
 
-  <select id="trackSelect">
-    <option value="0">Neon Bay</option>
-    <option value="1">Desert Run</option>
-    <option value="2">Metro Circuit</option>
-    <option value="3">Alpine Loop</option>
-    <option value="4">Harbor Rush</option>
-    <option value="5">Solar Speedway</option>
-    <option value="6">Twilight Woods</option>
-    <option value="7">Volcano Run</option>
-    <option value="8">Skyport Express</option>
-  </select>
-
-  <p id="mapInfo">Select a map and start racing!</p>
+  <select id="trackSelect" aria-label="Selected track" hidden></select>
+  <div id="trackGallery" class="trackGallery" aria-label="Available race tracks"></div>
+  <p id="mapInfo" aria-live="polite">Choose a circuit to see its details.</p>
   <label for="cpuDifficulty" class="small">CPU difficulty</label>
   <select id="cpuDifficulty">
     <option value="easy" selected>Easy - relaxed opponents</option>
