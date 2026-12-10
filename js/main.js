@@ -307,6 +307,77 @@ function populateTrackOptions() {
   });
   if([...select.options].some(o=>o.value===chosen))select.value=chosen;
   populateNextTrackSelect();
+  renderTrackGallery();
+}
+
+function renderTrackGallery() {
+  const gallery=document.getElementById("trackGallery");
+  if(!gallery)return;
+  gallery.innerHTML="";
+  trackDefinitions.forEach((track,index)=>{
+    const card=document.createElement("button");
+    card.type="button";
+    card.className="trackCard";
+    card.dataset.track=String(index);
+    card.style.setProperty("--track-accent",track.accent||"#00eaff");
+    const canvas=document.createElement("canvas");
+    canvas.className="trackPreview";
+    canvas.width=320;canvas.height=150;
+    canvas.setAttribute("aria-hidden","true");
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle=track.grass||"#123b35";ctx.fillRect(0,0,320,150);
+    const points=track.points||[];
+    if(points.length>1){
+      const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+      const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+      const scale=Math.min(270/Math.max(1,maxX-minX),112/Math.max(1,maxY-minY));
+      const ox=(320-(maxX-minX)*scale)/2-minX*scale;
+      const oy=(150-(maxY-minY)*scale)/2-minY*scale;
+      ctx.beginPath();
+      points.forEach((p,i)=>{const x=ox+p[0]*scale,y=oy+p[1]*scale;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+      if(!track.isCustom)ctx.closePath();
+      ctx.lineCap="round";ctx.lineJoin="round";
+      ctx.strokeStyle=track.border||"#cbd5e1";ctx.lineWidth=17;ctx.stroke();
+      ctx.strokeStyle=track.road||"#343b49";ctx.lineWidth=12;ctx.stroke();
+      ctx.setLineDash([5,7]);ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle=track.accent||"#00eaff";ctx.beginPath();ctx.arc(ox+points[0][0]*scale,oy+points[0][1]*scale,4,0,Math.PI*2);ctx.fill();
+    }
+    const details=mapDescriptions[index]||(track.isCustom?"Your own custom-built circuit.":"A unique arcade racing circuit.");
+    const tags=[];
+    if(track.secretTunnel)tags.push("TUNNELS");
+    if(track.multiRoute)tags.push("ALT ROUTES");
+    if(track.gapFractions?.length)tags.push("JUMPS");
+    if(track.magnetic)tags.push("MAGNETIC");
+    if(track.movingHazards)tags.push("MOVING HAZARDS");
+    if(track.lowGravity)tags.push("LOW GRAVITY");
+    if(track.isCustom)tags.push("CUSTOM");
+    if(!tags.length)tags.push(track.kind==="city"?"CITY CIRCUIT":track.kind==="snow"?"MOUNTAIN":track.kind==="desert"?"DESERT":"ARCADE CIRCUIT");
+    const info=document.createElement("span");info.className="trackCardInfo";
+    const title=document.createElement("strong");title.textContent=track.name+(track.isCustom?" ★":"");
+    const description=document.createElement("span");description.className="trackDescription";description.textContent=details;
+    const tagRow=document.createElement("span");tagRow.className="trackTags";
+    tags.slice(0,3).forEach(tag=>{const pill=document.createElement("span");pill.textContent=tag;tagRow.appendChild(pill);});
+    info.append(title,description,tagRow);
+    card.append(canvas,info);
+    card.addEventListener("click",()=>{
+      document.getElementById("trackSelect").value=String(index);
+      document.getElementById("mapInfo").textContent=details;
+      updateTrackGallerySelection();
+    });
+    gallery.appendChild(card);
+  });
+  const selected=Number(document.getElementById("trackSelect").value)||0;
+  document.getElementById("mapInfo").textContent=mapDescriptions[selected]||(trackDefinitions[selected]?.isCustom?"Your own custom-built circuit.":"Select a map and start racing!");
+  updateTrackGallerySelection();
+}
+
+function updateTrackGallerySelection(){
+  const selected=document.getElementById("trackSelect").value;
+  document.querySelectorAll(".trackCard").forEach(card=>{
+    const active=card.dataset.track===selected;
+    card.classList.toggle("selected",active);
+    card.setAttribute("aria-pressed",String(active));
+  });
 }
 
 function populateNextTrackSelect() {
@@ -321,11 +392,9 @@ function populateNextTrackSelect() {
 }
 populateTrackOptions();
 
-document.getElementById("trackSelect").addEventListener(
-  "change",
-  e=>{
-    document.getElementById("mapInfo").textContent=
-      mapDescriptions[Number(e.target.value)]||"Your custom race track.";
-  }
-);
+document.getElementById("trackSelect").addEventListener("change",e=>{
+  const index=Number(e.target.value);
+  document.getElementById("mapInfo").textContent=mapDescriptions[index]||(trackDefinitions[index]?.isCustom?"Your own custom-built circuit.":"Select a map and start racing.");
+  updateTrackGallerySelection();
+});
 
