@@ -382,8 +382,8 @@ function createGate(samples,index,label) {
 function createTrackDecorations(track) {
   const result=[];
 
-  for(let x=35;x<WORLD_WIDTH-25;x+=82) {
-    for(let y=35;y<WORLD_HEIGHT-25;y+=82) {
+  for(let x=35;x<WORLD_WIDTH-25;x+=112) {
+    for(let y=35;y<WORLD_HEIGHT-25;y+=112) {
       const seed=Math.abs(
         Math.sin(
           x*12.9898+
