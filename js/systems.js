@@ -26,12 +26,14 @@ function openSoloTrackPicker() {
   document.getElementById("mapEditor").style.display="none";
   document.getElementById("multiplayerLobby").style.display="none";
   document.getElementById("soloModeButton").style.display="none";
+  document.getElementById("multiplayerModeButton").style.display="none";
   document.getElementById("mapInfo").textContent="Choose a circuit, then start your solo race.";
 }
 
 function openMultiplayerLobby() {
   document.getElementById("soloTrackPicker").style.display="none";
   document.getElementById("soloModeButton").style.display="inline-block";
+  document.getElementById("multiplayerModeButton").style.display="inline-block";
   document.getElementById("multiplayerLobby").style.display="block";
   refreshRoomList();
   if(roomRefreshTimer) clearInterval(roomRefreshTimer);
@@ -473,8 +475,9 @@ function joinGame(codeOverride) {
 }
 
 function soloGame() {
-  document.getElementById("soloTrackPicker").style.display="block";
+  document.getElementById("soloTrackPicker").style.display="none";
   document.getElementById("soloModeButton").style.display="none";
+  document.getElementById("multiplayerModeButton").style.display="none";
   setTrack(
     Number(document.getElementById("trackSelect").value)
   );
@@ -627,6 +630,9 @@ function backToMenu() {
 
   document.getElementById("gameArea").style.display="none";
   document.getElementById("menu").style.display="block";
+  document.getElementById("soloTrackPicker").style.display="none";
+  document.getElementById("soloModeButton").style.display="inline-block";
+  document.getElementById("multiplayerModeButton").style.display="inline-block";
   document.getElementById("multiplayerLobby").style.display="none";
   document.getElementById("roomCode").textContent="";
   document.getElementById("preRacePanel").style.display="none";
