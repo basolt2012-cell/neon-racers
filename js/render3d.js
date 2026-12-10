@@ -12,8 +12,8 @@
     const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=false;m.receiveShadow=false;parent.add(m);return m;
   };
   try{
-    renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
-    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+    renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:"high-performance"});
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.1));
     renderer.outputColorSpace=T.SRGBColorSpace;
     renderer.toneMapping=T.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.1;
@@ -44,12 +44,30 @@
     const curve=new T.CatmullRomCurve3(points.map((p,i)=>V(p,typeof height==="function"?height(i,points.length):height)));
     add(parent,new T.TubeGeometry(curve,Math.max(12,points.length),radius,6,false),mat);
   }
+  let treeInstances=null;
   function tree(x,z,size,kind){
-    const g=new T.Group();g.position.set(x,world.userData.trackElevation||0,z);g.scale.setScalar(size);world.add(g);
-    add(g,new T.CylinderGeometry(2,3,18,7),material("#62452f"),0,9,0);
+    if(!treeInstances)treeInstances={kind,items:[]};
+    const y=world.userData.trackElevation||0;
+    const matrix=(py)=>new T.Matrix4().compose(
+      new T.Vector3(x,py,z),new T.Quaternion(),new T.Vector3(size,size,size)
+    );
+    treeInstances.items.push({trunk:matrix(y+9*size),low:matrix(y+27*size),high:matrix(y+41*size)});
+  }
+  function flushTreeInstances(){
+    if(!treeInstances?.items.length){treeInstances=null;return;}
+    const kind=treeInstances.kind,items=treeInstances.items;
     const leaf=material(kind==="snow"?"#cce8ee":kind==="desert"?"#68894d":"#176849");
-    add(g,new T.ConeGeometry(13,25,7),leaf,0,27,0);
-    add(g,new T.ConeGeometry(9,19,7),leaf,0,41,0);
+    const batches=[
+      [new T.CylinderGeometry(2,3,18,7),material("#62452f"),"trunk"],
+      [new T.ConeGeometry(13,25,7),leaf,"low"],
+      [new T.ConeGeometry(9,19,7),leaf,"high"]
+    ];
+    for(const [geometry,mat,key] of batches){
+      const mesh=new T.InstancedMesh(geometry,mat,items.length);
+      items.forEach((item,i)=>mesh.setMatrixAt(i,item[key]));
+      mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=true;world.add(mesh);
+    }
+    treeInstances=null;
   }
   function carModel(car){
     const g=new T.Group(),paint=material(car.color||"#00eaff",.34,.3,{emissive:car.color||"#00eaff",emissiveIntensity:.2});
@@ -111,7 +129,7 @@
   }
   function build(track){
     while(world.children.length){const o=world.children[0];world.remove(o);o.traverse?.(m=>{m.geometry?.dispose();});}
-    cameraReady=false;models.clear();coins.length=0;built=track;
+    cameraReady=false;models.clear();coins.length=0;built=track;treeInstances=null;
     const ground=add(world,new T.PlaneGeometry(WORLD_WIDTH*1.8,WORLD_HEIGHT*1.8),material(track.grass||"#254333"),0,-3,0);ground.rotation.x=-Math.PI/2;
     const width=(track.roadWidth||110)*WORLD_SCALE;
     const roadHeight=Number(track.elevation)||0;
@@ -138,6 +156,7 @@
       }else tree(x,z,d.size*(track.kind==="snow"?1.25:1.15),track.kind);
     }
     for(const d of track.placedDecorations||[]){const x=d.x-WORLD_WIDTH/2,z=d.y-WORLD_HEIGHT/2;if(d.type==="tree")tree(x,z,(d.size||28)/28,track.kind);else add(world,new T.DodecahedronGeometry((d.size||20)*.55),material("#74818c"),x,7,z);}
+    flushTreeInstances();
     for(const c of track.coins||[]){const g=new T.Group();add(g,new T.TorusGeometry(6,1.8,8,18),material("#ffe36b",.25,.45,{emissive:"#8c5c10",emissiveIntensity:.6}));g.position.copy(V(c,(world.userData.trackElevation||0)+13));world.add(g);coins.push({src:c,mesh:g});}
     for(const o of track.obstacles||[]){const x=o.x-WORLD_WIDTH/2,z=o.y-WORLD_HEIGHT/2;if(o.type==="cone")add(world,new T.ConeGeometry(7,17,7),material("#ff8738"),x,(world.userData.trackElevation||0)+9,z);else add(world,new T.BoxGeometry(16,14,16),material(o.type==="crate"?"#91643d":"#d7e1eb"),x,(world.userData.trackElevation||0)+8,z);}
     // Roadside gameplay markers that were present in the 2D renderer.
@@ -303,17 +322,22 @@
   function resize(){const r=canvas.getBoundingClientRect(),w=Math.max(1,r.width||1000),h=Math.max(1,r.height||650);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   addEventListener("resize",resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);
   const camPos=new T.Vector3(),camGoal=new T.Vector3(),look=new T.Vector3(),lookGoal=new T.Vector3(),fwd=new T.Vector3();
+  let miniCache=null,miniFrame=0;
   function drawMiniMap3D(player,inCave){
-    if(!miniCtx||!miniMap||!activeTrack)return;
+    if(!miniCtx||!miniMap||!activeTrack||(++miniFrame%3)!==0)return;
     const c=miniCtx,w=miniMap.width,h=miniMap.height,pad=9;
+    const points=inCave&&activeTrack.underground?activeTrack.underground.samples:activeTrack.samples;
+    if(!miniCache||miniCache.track!==activeTrack||miniCache.inCave!==inCave){
+      const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+      const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+      const scale=Math.min((w-pad*2)/Math.max(1,maxX-minX),(h-pad*2)/Math.max(1,maxY-minY));
+      const ox=(w-(maxX-minX)*scale)/2-minX*scale,oy=(h-(maxY-minY)*scale)/2-minY*scale;
+      miniCache={track:activeTrack,inCave,coords:points.map(p=>({x:ox+p.x*scale,y:oy+p.y*scale})),ox,oy,scale};
+    }
+    const {coords,ox,oy,scale}=miniCache;
     c.clearRect(0,0,w,h);c.fillStyle="rgba(5,12,25,.92)";c.fillRect(0,0,w,h);
     c.strokeStyle=activeTrack.accent||"#00eaff";c.lineWidth=1.5;c.strokeRect(.75,.75,w-1.5,h-1.5);
-    const points=inCave&&activeTrack.underground?activeTrack.underground.samples:activeTrack.samples;
-    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
-    const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-    const scale=Math.min((w-pad*2)/Math.max(1,maxX-minX),(h-pad*2)/Math.max(1,maxY-minY));
-    const ox=(w-(maxX-minX)*scale)/2-minX*scale,oy=(h-(maxY-minY)*scale)/2-minY*scale;
-    c.beginPath();points.forEach((p,i)=>{const x=ox+p.x*scale,y=oy+p.y*scale;if(i)c.lineTo(x,y);else c.moveTo(x,y);});
+    c.beginPath();coords.forEach((p,i)=>{if(i)c.lineTo(p.x,p.y);else c.moveTo(p.x,p.y);});
     if(!inCave)c.closePath();c.strokeStyle=inCave?(activeTrack.accent||"#00eaff"):"#9baabb";c.lineWidth=5;c.lineJoin="round";c.lineCap="round";c.stroke();
     c.strokeStyle=inCave?"#e3ebff":"#38495c";c.lineWidth=2.5;c.stroke();
     for(const id of Object.keys(cars)){const car=cars[id];if(((car.layer==="underground")!==inCave))continue;
