@@ -343,3 +343,13 @@ canvas {
 #mapInfo { max-width:760px; min-height:22px; margin:13px auto 16px; }
 @media(max-width:560px) { .trackGallery { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .trackCard { padding:6px; } .trackCard.selected { padding:5px; } .trackCardInfo strong { font-size:13px; } .trackDescription { font-size:11px; min-height:48px; } .trackTags span { font-size:8px; } }
 @media(max-width:360px) { .trackGallery { grid-template-columns:1fr; } }
+
+
+/* Solo map picker and multiplayer map vote */
+#soloTrackPicker { max-width:1100px; margin:14px auto; }
+.multiplayerMapChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; max-height:260px; overflow:auto; padding:6px; }
+.multiplayerMapChoice { margin:0; min-height:58px; text-align:left; border:1px solid #31516c; background:#0b1524; }
+.multiplayerMapChoice strong { display:block; color:#00eaff; }
+.multiplayerMapChoice small { display:block; color:#aab8ca; margin-top:4px; }
+.multiplayerMapChoice.selected { border:2px solid #ffe44d; background:#18344b; box-shadow:0 0 12px rgba(0,234,255,.18); }
+#mapRouletteDisplay { min-height:34px; margin:10px auto; color:#ffe44d; font-size:clamp(20px,4vw,32px); font-weight:bold; text-shadow:0 0 12px rgba(255,228,77,.45); }
