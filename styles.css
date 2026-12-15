@@ -355,3 +355,12 @@ canvas {
 .multiplayerMapChoice small { display:block; color:#aab8ca; margin-top:4px; }
 .multiplayerMapChoice.selected { border:2px solid #ffe44d; background:#18344b; box-shadow:0 0 12px rgba(0,234,255,.18); }
 #mapRouletteDisplay { min-height:34px; margin:10px auto; color:#ffe44d; font-size:clamp(20px,4vw,32px); font-weight:bold; text-shadow:0 0 12px rgba(255,228,77,.45); }
+
+/* Multiplayer room startup estimate */
+#roomCreationProgress { margin:12px 0 4px; padding:13px; border:1px solid #00eaff; border-radius:9px; background:#0b1524; text-align:left; }
+#roomCreationProgress[hidden] { display:none !important; }
+#roomCreationProgress strong { color:#00eaff; }
+#roomCreationProgress p { margin:7px 0; color:#d5e0ed; font-size:13px; }
+.roomProgressTrack { height:9px; overflow:hidden; border-radius:20px; background:#26384d; }
+#roomProgressBar { width:0%; height:100%; border-radius:20px; background:linear-gradient(90deg,#00eaff,#65ffbd); transition:width .8s ease; }
+#createRoomButton:disabled { opacity:.6; cursor:wait; transform:none; }

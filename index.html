@@ -128,7 +128,13 @@
         <option value="public">Public - show in room list</option>
         <option value="private" selected>Private - code only</option>
       </select>
-      <button onclick="hostGame()">Create Room</button>
+      <button id="createRoomButton" onclick="hostGame()">Create Room</button>
+      <div id="roomCreationProgress" role="status" aria-live="polite" hidden>
+        <strong id="roomCreationTitle">Starting multiplayer server...</strong>
+        <p id="roomCreationEstimate">Estimated wait: about 30–60 seconds.</p>
+        <div class="roomProgressTrack"><div id="roomProgressBar"></div></div>
+        <p id="roomCreationElapsed" class="small">Waking the server and connecting...</p>
+      </div>
     </div>
     <div style="text-align:center"><button onclick="closeMultiplayerLobby()">Back</button></div>
   </div>
