@@ -1,4 +1,360 @@
-[object Object]
+
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  background:#080d18;
+  color:white;
+  font-family:Arial,sans-serif;
+  text-align:center;
+}
+
+h1 {
+  color:#00eaff;
+  text-shadow:0 0 15px #00eaff;
+  letter-spacing:3px;
+  margin:16px 0;
+}
+
+h2 { color:#00eaff; }
+
+#menu { padding:14px; }
+#mapEditor { max-width:1260px; margin:18px auto; padding:14px; background:#101b2c; border:1px solid #00eaff; border-radius:12px; }
+.editorWorkspace {display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start;}
+.editorPalette {background:#0a1422;border:1px solid #29445f;border-radius:10px;padding:10px;display:grid;gap:7px;position:sticky;top:8px;}
+.editorPalette h3 {margin:3px 0 7px;color:#00eaff;font-size:14px;}
+.editorItem {display:flex;align-items:center;gap:9px;width:100%;margin:0;padding:8px;text-align:left;background:#13243a;border:1px solid #304963;border-radius:8px;font-size:12px;}
+.editorItem.active {border:2px solid #00eaff;background:#1a3b54;}
+.itemPreview {width:38px;height:34px;flex:0 0 38px;border-radius:6px;background:linear-gradient(145deg,#243b50,#101b2c);display:grid;place-items:center;font-size:23px;}
+.editorStage {min-width:0;}
+@media(max-width:700px){.editorWorkspace{grid-template-columns:1fr}.editorPalette{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.editorPalette h3{grid-column:1/-1}.editorItem{min-width:0}}
+#mapEditor canvas { display:block; width:100%; height:auto; border:1px solid #49627c; border-radius:8px; background:#123b35; touch-action:manipulation; cursor:crosshair; }
+.editorControls { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:9px; margin:10px 0; }
+.editorControls label { color:#b9c9dc; font-size:13px; }
+.editorControls input,.editorControls select { width:auto; max-width:100%; }
+#editorHelp { color:#b9c9dc; font-size:13px; }
+.editorEditGroup { padding:8px 10px; margin:5px; border:1px solid #31516c; border-radius:8px; background:#0b1524; }
+.editorEditGroup[hidden] { display:none !important; }
+.editorEditGroup strong { display:block; color:#00eaff; font-size:12px; margin-bottom:5px; }
+.editorEditGroup label { display:inline-flex; flex-direction:column; gap:4px; margin:4px 8px; color:#b9c9dc; font-size:12px; }
+.lobby { max-width:620px; margin:16px auto; padding:16px; text-align:left; background:#101b2c; border:1px solid #25465e; border-radius:12px; }
+.lobby h3 { color:#00eaff; text-align:center; margin-top:0; }
+.lobbySection { padding:10px 0; border-top:1px solid #25465e; }
+.lobbySection:first-of-type { border-top:0; }
+.lobbySection label { display:block; color:#aab8ca; font-size:13px; margin:4px 5px; }
+#publicRoomList { display:grid; gap:7px; margin-top:8px; }
+.roomRow { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px; border:1px solid #25465e; border-radius:8px; background:#0b1524; }
+.roomRow span { font-size:13px; text-align:left; }
+.roomRow button { flex:0 0 auto; margin:0; }
+#roomBrowserStatus { color:#aab8ca; font-size:12px; min-height:20px; }
+.finishPanel { max-width:760px; margin:12px auto; padding:14px; background:#101b2c; border:1px solid #ffe44d; border-radius:10px; }
+.finishPanel h2 { color:#ffe44d; margin:4px; }
+.finishPanel p { margin:8px; color:#d5e0ed; }
+
+button,input,select {
+  padding:11px 15px;
+  margin:5px;
+  border:1px solid #00eaff;
+  border-radius:8px;
+  background:#111e30;
+  color:white;
+  font-size:15px;
+}
+
+button {
+  cursor:pointer;
+  transition:background .15s,transform .15s;
+}
+
+button:hover {
+  background:#17405a;
+  transform:translateY(-1px);
+}
+
+#gameArea { display:none; }
+
+#hud {
+  max-width:1100px;
+  margin:auto;
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:8px;
+}
+
+.hudItem {
+  background:#111e30;
+  border:1px solid #25465e;
+  border-radius:8px;
+  padding:8px 11px;
+  font-size:13px;
+}
+
+#canvasWrap {
+  position:relative;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  width:100%;
+  overflow:hidden;
+  background:radial-gradient(ellipse at 50% 80%,rgba(0,234,255,.08),transparent 65%);
+}
+#canvasWrap #game { display:none; }
+#canvasWrap #game3d {
+  display:block;
+  width:min(96vw,1100px);
+  height:auto;
+  aspect-ratio:1000 / 650;
+  margin:8px auto;
+  border:2px solid #00eaff;
+  border-radius:12px;
+  background:#142334;
+  transform:none;
+  box-shadow:0 18px 45px rgba(0,0,0,.58),0 0 25px rgba(0,234,255,.2);
+  touch-action:manipulation;
+}
+
+canvas {
+  display:block;
+  width:min(96vw,1000px);
+  height:auto;
+  margin:8px auto;
+  border:2px solid #00eaff;
+  border-radius:12px;
+  background:#183b2c;
+  transform:rotateX(28deg) scale(1.035);
+  transform-origin:50% 58%;
+  box-shadow:0 22px 35px rgba(0,0,0,.58),0 0 24px rgba(0,234,255,.22);
+  backface-visibility:hidden;
+}
+
+.small {
+  color:#aab8ca;
+  font-size:13px;
+  line-height:1.7;
+}
+
+#status {
+  color:#00eaff;
+  min-height:22px;
+}
+
+#mapInfo {
+  color:#aab8ca;
+  margin:8px;
+}
+
+#preRacePanel { max-width:620px; margin:10px auto; padding:12px; background:#101b2c; border:1px solid #00eaff; border-radius:10px; }
+#preRaceStatus { color:#d5e0ed; margin:4px; }
+#countdownDisplay { color:#ffe44d; font-size:clamp(54px,12vw,110px); font-weight:bold; text-shadow:0 0 24px #ffe44d; }
+#roomCode {
+  color:#ffe44d;
+  font-weight:bold;
+  margin:8px;
+}
+
+#leaderboard {
+  max-width:420px;
+  margin:10px auto;
+  padding:10px;
+  background:#101b2c;
+  border:1px solid #25465e;
+  border-radius:8px;
+}
+
+#leaderboard div {
+  padding:4px;
+  font-size:13px;
+}
+
+#mobileControls {
+  display:none;
+  max-width:500px;
+  margin:auto;
+  grid-template-columns:repeat(4,1fr);
+  gap:5px;
+}
+
+#mobileControls button {
+  touch-action:none;
+}
+
+#gameActions {
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  padding:4px;
+}
+#fullscreenButton {
+  font-weight:800;
+  border:2px solid #00eaff;
+  background:#12334a;
+  min-width:150px;
+}
+#controlSettings {
+  max-width:440px;
+  margin:8px auto;
+  padding:10px;
+  border:1px solid #25465e;
+  border-radius:8px;
+  background:#101b2c;
+  text-align:left;
+}
+#controlSettings summary {
+  cursor:pointer;
+  color:#00eaff;
+  font-weight:800;
+  text-align:center;
+  padding:4px;
+}
+#controlSettings[open] .bindingGrid,
+#controlSettings[open] > .small { margin-top:8px; }
+
+.bindingGrid {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:2px 12px;
+}
+.bindingGrid button { min-width:105px; margin:2px; padding:7px 10px; }\n.keybindFixed { min-width:105px; margin:2px; padding:7px 10px; border:1px solid #00eaff; border-radius:6px; background:#12334a; color:#fff; }
+#gameArea:fullscreen #controlSettings { display:none; }
+
+#gameArea:fullscreen {
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  width:100vw;
+  height:100vh;
+  height:100dvh;
+  padding:6px;
+  margin:0;
+  background:#080d18;
+  display:flex !important;
+  flex-direction:column;
+  gap:4px;
+  overflow:hidden;
+}
+
+#gameArea:fullscreen #hud {
+  flex:0 0 auto;
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:2px;
+  gap:4px;
+}
+
+#gameArea:fullscreen .hudItem {
+  font-size:11px;
+  padding:5px 8px;
+}
+
+#gameArea:fullscreen #canvasWrap {
+  flex:1 1 auto;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+}
+
+#gameArea:fullscreen canvas { display:none; }
+#gameArea:fullscreen #canvasWrap #game3d {
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  margin:0;
+  object-fit:contain;
+  transform:none;
+}
+#gameArea:fullscreen #canvasWrap #miniMap { display:block; position:absolute; top:12px; right:12px; z-index:20; width:180px; height:125px; max-width:none; max-height:none; margin:0; object-fit:fill; transform:none; pointer-events:none; }
+@media(max-width:650px){#gameArea:fullscreen #canvasWrap #miniMap{top:8px;right:8px;width:132px;height:92px;}}
+
+#gameArea:fullscreen #leaderboard,
+#gameArea:fullscreen #controlsHelp {
+  display:none;
+}
+
+#gameArea:fullscreen #gameActions {
+  flex:0 0 auto;
+  padding:0;
+}
+
+#gameArea:fullscreen #gameActions button {
+  padding:7px 12px;
+  margin:2px;
+  font-size:12px;
+}
+
+@media(max-width:650px) {
+  #canvasWrap #game3d { width:100%; border-radius:8px; }
+  #mobileControls {
+    display:grid;
+  }
+
+  #gameArea:fullscreen #mobileControls {
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:2px;
+    flex:0 0 auto;
+    max-width:none;
+    width:100%;
+  }
+
+  #gameArea:fullscreen #mobileControls button {
+    padding:7px 2px;
+    margin:1px;
+    font-size:11px;
+  }
+}
+
+
+/* Large glanceable race instruments, anchored inside the 3D viewport. */
+#raceOverlay{position:absolute;top:16px;left:16px;z-index:5;display:flex;align-items:flex-start;gap:14px;pointer-events:none}
+#speedometer{width:112px;height:112px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 58%,rgba(13,29,47,.92) 0 55%,rgba(0,234,255,.16) 57% 62%,rgba(4,12,24,.9) 64%);border:3px solid #00eaff;box-shadow:0 0 14px rgba(0,234,255,.65),inset 0 0 15px rgba(0,234,255,.18);color:#fff;text-shadow:0 2px 5px #000}
+#speedometer .speedCaption,#positionDisplay .positionCaption{font-size:11px;font-weight:900;letter-spacing:2px;color:#9cefff}
+#speedometer #speed{font-size:36px;line-height:1;font-weight:900;font-variant-numeric:tabular-nums}
+#speedometer .speedUnit{font-size:10px;font-weight:800;letter-spacing:1.5px;color:#c8eaf2;margin-top:3px}
+#positionDisplay{min-width:74px;min-height:76px;padding:8px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:3px solid #ffe44d;background:rgba(5,13,25,.62);color:#fff;text-shadow:0 2px 5px #000}
+#positionDisplay #position{font-size:42px;line-height:1;font-weight:900;font-variant-numeric:tabular-nums}
+#gameArea:fullscreen #raceOverlay{top:14px;left:14px}
+@media(max-width:650px){#raceOverlay{top:10px;left:10px;gap:8px}#speedometer{width:88px;height:88px;border-width:2px}#speedometer #speed{font-size:29px}#positionDisplay{min-width:58px;min-height:62px;padding:5px}#positionDisplay #position{font-size:34px}}
+
+/* Minimap is rendered independently because the legacy 2D game canvas is hidden in 3D mode. */
+#miniMap{position:absolute;top:16px;right:max(2.5%,calc((100% - 1100px)/2 + 16px));z-index:6;width:180px;height:125px;margin:0;border:1px solid #00eaff;border-radius:8px;background:rgba(5,12,25,.92);box-shadow:0 0 14px rgba(0,234,255,.28);transform:none;pointer-events:none}
+#gameArea:fullscreen #miniMap{top:14px;right:14px;width:180px;height:125px}
+@media(max-width:650px){#miniMap{top:10px;right:10px;width:132px;height:92px}#gameArea:fullscreen #miniMap{top:8px;right:8px;width:132px;height:92px}}
+
+
+/* Track selection gallery */
+#menu > h2 { margin:12px 0 16px; }
+#trackSelect[hidden] { display:none !important; }
+.trackGallery { width:min(1120px,100%); margin:0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:14px; text-align:left; }
+.trackCard { --track-accent:#00eaff; display:flex; flex-direction:column; min-width:0; margin:0; padding:9px; overflow:hidden; text-align:left; border:1px solid #29445f; border-radius:12px; background:linear-gradient(155deg,#14243a,#0b1422 78%); transition:border-color .16s,box-shadow .16s,transform .16s; }
+.trackCard:hover { border-color:var(--track-accent); background:#172b42; transform:translateY(-2px); }
+.trackCard.selected { border:2px solid var(--track-accent); padding:8px; box-shadow:0 0 0 1px color-mix(in srgb,var(--track-accent) 28%,transparent),0 0 18px color-mix(in srgb,var(--track-accent) 22%,transparent); }
+.trackPreview { display:block; width:100%; height:auto; aspect-ratio:320/150; margin:0 0 9px; border:1px solid #ffffff20; border-radius:7px; background:#102a31; transform:none; box-shadow:none; }
+.trackCardInfo { display:flex; flex-direction:column; gap:6px; }
+.trackCardInfo strong { color:#fff; font-size:16px; letter-spacing:.3px; }
+.trackDescription { min-height:36px; color:#aab8ca; font-size:12px; line-height:1.5; }
+.trackTags { display:flex; flex-wrap:wrap; gap:5px; }
+.trackTags span { padding:3px 6px; border:1px solid color-mix(in srgb,var(--track-accent) 45%,#29445f); border-radius:4px; color:var(--track-accent); font-size:9px; font-weight:800; letter-spacing:.7px; }
+#mapInfo { max-width:760px; min-height:22px; margin:13px auto 16px; }
+@media(max-width:560px) { .trackGallery { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .trackCard { padding:6px; } .trackCard.selected { padding:5px; } .trackCardInfo strong { font-size:13px; } .trackDescription { font-size:11px; min-height:48px; } .trackTags span { font-size:8px; } }
+@media(max-width:360px) { .trackGallery { grid-template-columns:1fr; } }
+
+
+/* Solo map picker and multiplayer map vote */
+#soloTrackPicker { max-width:1100px; margin:14px auto; }
+.startMapRaceButton { display:block; width:min(420px,100%); margin:0 auto 16px; padding:15px 22px; font-size:18px; font-weight:900; letter-spacing:1px; color:#06121e; background:linear-gradient(100deg,#00eaff,#65ffbd); border:0; box-shadow:0 0 22px rgba(0,234,255,.28); }
+.startMapRaceButton:hover { background:linear-gradient(100deg,#65ffbd,#00eaff); }
+.multiplayerMapChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; max-height:260px; overflow:auto; padding:6px; }
+.multiplayerMapChoice { margin:0; min-height:58px; text-align:left; border:1px solid #31516c; background:#0b1524; }
+.multiplayerMapChoice strong { display:block; color:#00eaff; }
+.multiplayerMapChoice small { display:block; color:#aab8ca; margin-top:4px; }
+.multiplayerMapChoice.selected { border:2px solid #ffe44d; background:#18344b; box-shadow:0 0 12px rgba(0,234,255,.18); }
+#mapRouletteDisplay { min-height:34px; margin:10px auto; color:#ffe44d; font-size:clamp(20px,4vw,32px); font-weight:bold; text-shadow:0 0 12px rgba(255,228,77,.45); }
 
 /* Multiplayer room startup estimate */
 #roomCreationProgress { margin:12px 0 4px; padding:13px; border:1px solid #00eaff; border-radius:9px; background:#0b1524; text-align:left; }
