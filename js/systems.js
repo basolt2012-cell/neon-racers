@@ -264,7 +264,52 @@ function runMapRoulette(finalTrack) {
   },3000);
 }
 
+let roomCreationStartedAt=0;
+let roomCreationTimer=null;
+
+function showRoomCreationProgress() {
+  const panel=document.getElementById("roomCreationProgress");
+  const button=document.getElementById("createRoomButton");
+  const title=document.getElementById("roomCreationTitle");
+  const estimate=document.getElementById("roomCreationEstimate");
+  const elapsedLabel=document.getElementById("roomCreationElapsed");
+  const bar=document.getElementById("roomProgressBar");
+  if(!panel)return;
+  if(roomCreationTimer)clearInterval(roomCreationTimer);
+  roomCreationStartedAt=Date.now();
+  panel.hidden=false;
+  if(button)button.disabled=true;
+  title.textContent="Starting multiplayer server...";
+  estimate.textContent="Estimated wait: about 30–60 seconds.";
+  elapsedLabel.textContent="Waking the Render server and connecting...";
+  bar.style.width="0%";
+  roomCreationTimer=setInterval(()=>{
+    const elapsed=Math.floor((Date.now()-roomCreationStartedAt)/1000);
+    const remaining=Math.max(0,60-elapsed);
+    bar.style.width=Math.min(96,(elapsed/60)*96)+"%";
+    if(elapsed<60) {
+      estimate.textContent="Estimated time remaining: about "+remaining+" seconds.";
+      elapsedLabel.textContent="Still starting... ("+elapsed+" seconds elapsed)";
+    } else {
+      estimate.textContent="The server is taking longer than the usual 30–60 seconds.";
+      elapsedLabel.textContent="Please keep this window open while the connection finishes.";
+    }
+  },1000);
+}
+
+function finishRoomCreationProgress() {
+  if(roomCreationTimer) {
+    clearInterval(roomCreationTimer);
+    roomCreationTimer=null;
+  }
+  const panel=document.getElementById("roomCreationProgress");
+  const button=document.getElementById("createRoomButton");
+  if(panel)panel.hidden=true;
+  if(button)button.disabled=false;
+}
+
 function hostGame() {
+  showRoomCreationProgress();
   setTrack(0);
   multiplayerVotes={host:0};
   hostMode=true;
@@ -277,6 +322,7 @@ function hostGame() {
   peer=createPeerConnection(roomCode);
 
   peer.on("open",id=>{
+    finishRoomCreationProgress();
     myId="host";
     createInitialCar();
     document.getElementById("roomCode").textContent="ROOM CODE: "+id;
@@ -362,6 +408,7 @@ function hostGame() {
   });
 
   peer.on("error",err=>{
+    finishRoomCreationProgress();
     if(err.type==="unavailable-id") {
       setStatus("That six-digit code is already in use. Try creating the room again.");
     } else {
